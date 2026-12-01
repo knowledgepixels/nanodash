@@ -638,6 +638,8 @@ $(document).on('mouseenter', '.tooltip, .expltooltip', function () {
   var tip = $(this).children('.tooltiptext, .expltooltiptext');
   if (!tip.length) return;
   var el = tip[0];
+  // Before measuring, as the button takes up room on the IRI's line.
+  addUriCopyButton(el);
   // Back to the stylesheet's own placement first, so an earlier hover's numbers are
   // not what gets measured here.
   el.style.position = '';
@@ -666,6 +668,42 @@ $(document).on('mouseenter', '.tooltip, .expltooltip', function () {
   var overshoot = rect.right - (document.documentElement.clientWidth - 5);
   var shift = Math.min(overshoot, Math.max(0, rect.left - 5));
   if (shift > 0) el.style.transform = 'translateX(-' + Math.round(shift) + 'px)';
+});
+
+/* A copy button in front of the IRI that a hover-over box spells out, so that a term's IRI
+   can be taken along straight from a list, without opening its page or right-clicking the
+   link. The IRI shown is often abbreviated; the one copied is always whole. In front of it
+   rather than after, because that is where the pointer enters the box. Added on the first
+   hover rather than in the markup, so that it serves every box showing an IRI (view links,
+   statements, form fields) and stays out of what crawlers and document exports get.
+   Nothing is added where there is no IRI to copy: a local name has an empty href. */
+function addUriCopyButton(tip) {
+  $(tip).children('a.uri').each(function () {
+    if (!this.getAttribute('href') || !this.textContent.trim()) return;
+    var line = document.createElement('span');
+    line.className = 'uri-line';
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'uri-copy';
+    button.title = 'Copy link';
+    button.setAttribute('aria-label', 'Copy link');
+    button.textContent = '⧉';
+    this.parentNode.insertBefore(line, this);
+    line.appendChild(button);
+    line.appendChild(this);
+  });
+}
+
+$(document).on('click', '.uri-copy', function (e) {
+  // Inside a form, or a table row with its own click handling: this click is only ours.
+  e.preventDefault();
+  e.stopPropagation();
+  // The attribute, not the property: the browser would normalize the latter.
+  var uri = $(this).siblings('a.uri').attr('href');
+  if (!uri || !navigator.clipboard) return;
+  navigator.clipboard.writeText(uri).then(function () {
+    showToast('Link copied to clipboard!');
+  }, function () { /* clipboard denied: the link itself can still be copied */ });
 });
 
 $(document).on('mouseenter', '.actionmenu', function () {
