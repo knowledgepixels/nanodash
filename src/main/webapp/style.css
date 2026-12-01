@@ -2336,7 +2336,7 @@ a.tooltiptext {
 
 /* The empty-tooltip rule below hides boxes with nothing to say; keep them hidden
    on hover too, now that showing one is a display switch rather than a visibility one. */
-.tooltip:hover .tooltiptext:not(:has(> a:empty)) {
+.tooltip:hover .tooltiptext:not(:has(> a:empty)):not(:has(> .uri-line > a:empty)) {
   display: block;
 }
 
@@ -2347,7 +2347,46 @@ a.tooltiptext {
   margin: 5px;
 }
 
-.tooltiptext:has(> a:empty) {
+.tooltiptext:has(> a:empty),
+.tooltiptext:has(> .uri-line > a:empty) {
+  display: none;
+}
+
+/* The copy button in front of the IRI in a hover-over box (addUriCopyButton in nanodash.js),
+   which wraps the two in this line. The IRI may still wrap (.uri-full) next to the button. */
+.uri-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+}
+
+.uri-line > .uri {
+  min-width: 0;
+}
+
+.uri-copy {
+  flex: none;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  margin: 0;
+  padding: 0.1em 0.3em;
+  font: inherit;
+  font-size: 1.1em;
+  line-height: 1;
+  color: #aaa;
+  cursor: pointer;
+}
+
+.uri-copy:hover,
+.uri-copy:focus-visible {
+  color: #fff;
+  background-color: #333;
+}
+
+/* An AJAX update can leave the link without an IRI behind the button. */
+.uri-line:has(> a.uri[href=""]) > .uri-copy,
+.uri-line:has(> a.uri:not([href])) > .uri-copy {
   display: none;
 }
 
