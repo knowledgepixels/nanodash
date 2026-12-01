@@ -257,10 +257,20 @@ public class ExplorePage extends NanodashPage {
         nanopubParams.put("ref", tempRef);
         Nanopub np = resolveNanopub(tempRef);
         boolean isNanopubId = (np != null);
+        // An IRI minted with the ~~~ARTIFACTCODE~~~ marker outside the nanopublication's own
+        // namespace, such as https://w3id.org/iadopt/variable/RA..., ends in the artifact code
+        // just as the nanopublication's IRI does, but names the thing the nanopublication
+        // introduces. It is shown as that thing, in its latest version, rather than as the
+        // first version it was minted in -- which also keeps its own references on the
+        // Explore tab instead of those of that nanopublication.
+        if (isNanopubId && isMintedIn(np, tempRef)) {
+            isNanopubId = false;
+            np = getLatestThingNanopub(tempRef, np);
+        }
         if (isNanopubId) {
             tempRef = np.getUri().stringValue();
         }
-        if (!isNanopubId && tempRef.matches("^(.*[^A-Za-z0-9-_])?RA[A-Za-z0-9-_]{43}[^A-Za-z0-9-_].*$")) {
+        if (np == null && tempRef.matches("^(.*[^A-Za-z0-9-_])?RA[A-Za-z0-9-_]{43}[^A-Za-z0-9-_].*$")) {
             np = Utils.getAsNanopub(tempRef.replaceFirst("^(.*[^A-Za-z0-9-_])?(RA[A-Za-z0-9-_]{43})[^A-Za-z0-9-_].*$", "$2"));
             if (np != null) {
                 String npId = np.getUri().stringValue();
@@ -270,15 +280,7 @@ public class ExplorePage extends NanodashPage {
                 // (issue #780). Asked before the latest-version query below, whose answer a
                 // forwarded request would only discard.
                 forwardIfOwnPageExists(tempRef);
-                Multimap<String, String> params = ArrayListMultimap.create();
-                params.put("thing", tempRef);
-                params.put("np", npId);
-                ApiResponse resp = ApiCache.retrieveResponseSync(new QueryRef(QueryApiAccess.GET_LATEST_THING_NANOPUB, params), false);
-                if (resp != null && !resp.getData().isEmpty()) {
-                    // TODO We take the most recent in case more than one latest version exists. Make other latest versions visible too.
-                    npId = resp.getData().getFirst().get("latestVersion");
-                }
-                np = Utils.getAsNanopub(npId);
+                np = getLatestThingNanopub(tempRef, np);
             }
         }
 
@@ -455,8 +457,12 @@ public class ExplorePage extends NanodashPage {
         // nanopub itself — this avoids showing the truncated/ellipsised value carried in
         // the incoming "label" param as the page title. The param is only used as a
         // fallback for things we cannot resolve here (e.g. plain terms).
-        String npLabel = (np != null && (publishedNanopub != null || ref.equals(np.getUri().stringValue())))
-                ? NanopubUtils.getLabel(np) : null;
+        // The same goes for a thing whose IRI ends in an artifact code, which would otherwise
+        // be titled by that code: when it is the one resource its nanopublication introduces,
+        // the nanopublication's label is normally that thing's.
+        boolean titledByNp = np != null && (publishedNanopub != null || ref.equals(np.getUri().stringValue())
+                || (NanopubLookup.isPotentialNanopubId(ref) && NanopubUtils.getIntroducedIriIds(np).equals(Set.of(ref))));
+        String npLabel = titledByNp ? NanopubUtils.getLabel(np) : null;
         if (npLabel != null && !npLabel.isBlank()) {
             shortName = npLabel;
         } else if (parameters.get("label").isEmpty()) {
@@ -558,6 +564,41 @@ public class ExplorePage extends NanodashPage {
 
         if (tabsShown) titleBar.setTabs(new ResourceTabs("tabs", exploreTabParams(ref, contextId, parameters), activeTab));
         nanopubSection.setVisible(contentTab && hasNanopub);
+    }
+
+    /**
+     * Tells whether the given IRI, which resolved to the given nanopublication by the
+     * artifact code it ends in, names a thing minted in that nanopublication rather than
+     * the nanopublication itself: one it introduces or embeds under exactly that IRI. The
+     * nanopublication's own IRI, in whichever spelling, is never among those.
+     *
+     * @param np  the nanopublication the IRI resolved to
+     * @param iri the explored IRI
+     * @return true if the IRI names a thing minted in the nanopublication
+     */
+    static boolean isMintedIn(Nanopub np, String iri) {
+        if (iri.equals(np.getUri().stringValue())) return false;
+        return NanopubUtils.getIntroducedIriIds(np).contains(iri) || NanopubUtils.getEmbeddedIriIds(np).contains(iri);
+    }
+
+    /**
+     * Returns the latest version of the nanopublication defining the given thing, following
+     * the same-key supersedes chain from the given one. Falls back to the given one when no
+     * later version is known.
+     *
+     * @param thingId the thing minted in the nanopublication
+     * @param np      the nanopublication the thing was found in
+     * @return the latest version, never null
+     */
+    private static Nanopub getLatestThingNanopub(String thingId, Nanopub np) {
+        Multimap<String, String> params = ArrayListMultimap.create();
+        params.put("thing", thingId);
+        params.put("np", np.getUri().stringValue());
+        ApiResponse resp = ApiCache.retrieveResponseSync(new QueryRef(QueryApiAccess.GET_LATEST_THING_NANOPUB, params), false);
+        if (resp == null || resp.getData().isEmpty()) return np;
+        // TODO We take the most recent in case more than one latest version exists. Make other latest versions visible too.
+        Nanopub latest = Utils.getAsNanopub(resp.getData().getFirst().get("latestVersion"));
+        return latest == null ? np : latest;
     }
 
     /**
