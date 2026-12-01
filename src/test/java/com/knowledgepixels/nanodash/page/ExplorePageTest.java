@@ -5,7 +5,12 @@ import org.apache.wicket.util.tester.WicketTester;
 import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.eclipse.rdf4j.model.vocabulary.SKOS;
+import org.eclipse.rdf4j.rio.RDFFormat;
 import org.junit.jupiter.api.Test;
+import org.nanopub.Nanopub;
+import org.nanopub.NanopubImpl;
+
+import java.io.File;
 
 import static org.eclipse.rdf4j.model.util.Values.iri;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -64,6 +69,23 @@ class ExplorePageTest {
         assertFalse(ExplorePage.declaresMembership(DCTERMS.HAS_PART));
         // A real property of another vocabulary that only looks like the legacy one.
         assertFalse(ExplorePage.declaresMembership(iri("http://purl.org/vocab/frbr/core#partOf")));
+    }
+
+    // A template can mint an IRI outside the nanopublication's namespace that ends in its
+    // artifact code (https://w3id.org/iadopt/variable/~~ARTIFACTCODE~~). Such an IRI resolves
+    // to the nanopublication by that code, yet names the variable it introduces, which later
+    // versions keep: it has to be shown as that thing, not as the nanopublication.
+    @Test
+    void anIriEndingInTheArtifactCodeNamesTheThingTheNanopublicationIntroduces() throws Exception {
+        Nanopub np = new NanopubImpl(new File("src/test/resources/iadopt-variable.trig"), RDFFormat.TRIG);
+        String code = "RAAaezm_ikn5ufckdZktsx_qPyA4-tW0vbsXnuz9vQyMg";
+        assertTrue(ExplorePage.isMintedIn(np, "https://w3id.org/iadopt/variable/" + code));
+        assertFalse(ExplorePage.isMintedIn(np, "https://w3id.org/np/" + code),
+                "the nanopublication's own IRI names the nanopublication");
+        assertFalse(ExplorePage.isMintedIn(np, "http://purl.org/np/" + code),
+                "another spelling of the nanopublication's IRI names the nanopublication too");
+        assertFalse(ExplorePage.isMintedIn(np, "https://example.org/" + code),
+                "an IRI the nanopublication doesn't introduce is not a thing minted in it");
     }
 
 }
