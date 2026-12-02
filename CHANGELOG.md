@@ -1,3 +1,22 @@
+## [5.25.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.24.0...nanodash-5.25.0) (2026-12-02)
+
+### Features
+
+* **ui:** copy button in front of the IRI in hover-over boxes ([e9842d7](https://github.com/knowledgepixels/nanodash/commit/e9842d777f583aef4cf6aac4349a91b33643c183))
+
+### Dependency updates
+
+* **core-deps:** update dependency org.commonmark:commonmark to v0.33.0 ([08fc867](https://github.com/knowledgepixels/nanodash/commit/08fc8678e2405a9bdfa1e938e688484be1dec6d0))
+* **core-deps:** update dependency org.nanopub:nanopub to v1.102.1 ([1237acd](https://github.com/knowledgepixels/nanodash/commit/1237acd591f5e34ed061ee4759529dcd96130f09))
+
+### Bug Fixes
+
+* **explore:** show a thing whose IRI ends in an artifact code as minted ([#961](https://github.com/knowledgepixels/nanodash/issues/961)) ([2e01a70](https://github.com/knowledgepixels/nanodash/commit/2e01a70c1651ac0ebc03a5aef756f3db5c9d4e8e))
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([cb232e5](https://github.com/knowledgepixels/nanodash/commit/cb232e5ee5cc4c6a8ddc3391b842db2143cb6f61))
+
 ## [5.24.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.23.2...nanodash-5.24.0) (2026-11-28)
 
 ### Features
