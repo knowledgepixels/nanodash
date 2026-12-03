@@ -1,3 +1,13 @@
+## [5.25.1](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.25.0...nanodash-5.25.1) (2026-12-03)
+
+### Bug Fixes
+
+* **threads:** let "continue this thread" show the thread from that response on ([d71b505](https://github.com/knowledgepixels/nanodash/commit/d71b505f2450f12c1cf3837816c30e9266f09a22))
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([70c2942](https://github.com/knowledgepixels/nanodash/commit/70c2942a33a2d74f03b099cb79e3ecdf680c40e6))
+
 ## [5.25.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.24.0...nanodash-5.25.0) (2026-12-02)
 
 ### Features
