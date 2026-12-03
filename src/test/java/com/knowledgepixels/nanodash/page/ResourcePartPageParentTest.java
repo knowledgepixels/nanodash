@@ -5,6 +5,7 @@ import com.knowledgepixels.nanodash.NavigationContext;
 import com.knowledgepixels.nanodash.Utils;
 import com.knowledgepixels.nanodash.utils.TestUtils;
 import org.eclipse.rdf4j.model.IRI;
+import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,8 @@ class ResourcePartPageParentTest {
             Object object = triples[i + 2];
             if (object instanceof IRI objectIri) {
                 creator.addAssertionStatement(vf.createStatement(subject, predicate, objectIri));
+            } else if (object instanceof Literal objectLiteral) {
+                creator.addAssertionStatement(vf.createStatement(subject, predicate, objectLiteral));
             } else {
                 creator.addAssertionStatement(vf.createStatement(subject, predicate, vf.createLiteral((String) object)));
             }
@@ -281,6 +284,31 @@ class ResourcePartPageParentTest {
                 TOPIC, DCTERMS.TITLE, "Person (dct)",
                 TOPIC, RDFS.LABEL, "Person");
         assertEquals("Person", ResourcePartPage.getDeclaredLabel(np, TOPIC.stringValue()));
+    }
+
+    @Test
+    void declaredLabelPrefersUntaggedOverAnotherLanguage() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub np = nanopubWith(
+                TOPIC, RDFS.LABEL, vf.createLiteral("bloed", "nl"),
+                TOPIC, RDFS.LABEL, "blood");
+        assertEquals("blood", ResourcePartPage.getDeclaredLabel(np, TOPIC.stringValue()));
+    }
+
+    @Test
+    void declaredLabelPrefersEnglishOverUntaggedAndOtherLanguages() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub np = nanopubWith(
+                TOPIC, RDFS.LABEL, vf.createLiteral("Blut", "de"),
+                TOPIC, RDFS.LABEL, "BLD",
+                TOPIC, RDFS.LABEL, vf.createLiteral("blood", "en-GB"));
+        assertEquals("blood", ResourcePartPage.getDeclaredLabel(np, TOPIC.stringValue()));
+    }
+
+    @Test
+    void declaredLabelInAnotherLanguageIsBetterThanATitle() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub np = nanopubWith(
+                TOPIC, DCTERMS.TITLE, "blood (dct)",
+                TOPIC, RDFS.LABEL, vf.createLiteral("bloed", "nl"));
+        assertEquals("bloed", ResourcePartPage.getDeclaredLabel(np, TOPIC.stringValue()));
     }
 
     @Test
