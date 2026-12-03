@@ -1,15 +1,19 @@
 package com.knowledgepixels.nanodash.component;
 
+import org.apache.wicket.Component;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
+import org.apache.wicket.markup.html.link.BookmarkablePageLink;
 import org.apache.wicket.markup.repeater.RepeatingView;
 import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.QueryRef;
 
 import com.knowledgepixels.nanodash.DiscussionThread;
+import com.knowledgepixels.nanodash.NavigationContext;
 import com.knowledgepixels.nanodash.QueryResult;
 import com.knowledgepixels.nanodash.View;
 import com.knowledgepixels.nanodash.ViewDisplay;
+import com.knowledgepixels.nanodash.page.ViewResultsPage;
 
 public class QueryResultThread extends QueryResult {
 
@@ -19,10 +23,26 @@ public class QueryResultThread extends QueryResult {
 
     private final DiscussionThread thread;
 
-    QueryResultThread(String markupId, QueryRef queryRef, ApiResponse response, ViewDisplay viewDisplay) {
+    private final String focusId;
+
+    private final boolean focused;
+
+    /**
+     * @param markupId    the markup ID
+     * @param queryRef    the query that was run
+     * @param response    its answer
+     * @param viewDisplay the view display
+     * @param focusId     the response to show the thread from, with what hangs below it, or
+     *                    null for every thread in the answer
+     */
+    QueryResultThread(String markupId, QueryRef queryRef, ApiResponse response, ViewDisplay viewDisplay,
+            String focusId) {
         super(markupId, queryRef, response, viewDisplay);
 
-        this.thread = DiscussionThread.of(response);
+        DiscussionThread whole = DiscussionThread.of(response);
+        this.focusId = focusId;
+        this.focused = focusId != null;
+        this.thread = focused ? whole.focusOn(focusId) : whole;
 
         String label = grlcQuery.getLabel();
         if (viewDisplay.getTitle() != null) {
@@ -64,9 +84,55 @@ public class QueryResultThread extends QueryResult {
         }
         WebMarkupContainer threadContainer = new WebMarkupContainer("thread-container");
         threadContainer.setOutputMarkupId(true);
+        threadContainer.add(upLink(context));
         threadContainer.add(roots);
         threadContainer.add(new Label("no-records", emptyNote()).setVisible(thread.isEmpty()));
         addOrReplace(threadContainer);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>
+     * A thread shown from a response further down stays so: the generic rebuild would show
+     * every thread in the answer again.</p>
+     */
+    @Override
+    public Component rebuild(String markupId) {
+        if (!focused) {
+            return super.rebuild(markupId);
+        }
+        String id = partId != null ? partId : contextId;
+        Component rebuilt = QueryResultThreadBuilder.create(markupId, queryRef, viewDisplay)
+                .resourceWithProfile(resourceWithProfile)
+                .pageResource(resourceWithProfile)
+                .id(id)
+                .contextId(contextId)
+                .refRoot(refRoot)
+                .focus(focusId)
+                .build();
+        rebuilt.setOutputMarkupId(true);
+        return rebuilt;
+    }
+
+    /**
+     * Where a thread shown from a response further down leads back up: to the response as
+     * many levels up as a thread view shows, so that the response one came from is at the
+     * bottom of what is shown there, as it was before "continue this thread".
+     */
+    private Component upLink(ThreadNodePanel.ThreadContext context) {
+        DiscussionThread.Node focus = focused && !thread.isEmpty() ? thread.getRoots().get(0) : null;
+        DiscussionThread.Node up = focus == null ? null : focus.getParent();
+        if (up == null || context.getViewId() == null) {
+            return new WebMarkupContainer("up-thread").setVisible(false);
+        }
+        for (int i = 1; i < MAX_DEPTH - 1 && up.getParent() != null; i++) {
+            up = up.getParent();
+        }
+        BookmarkablePageLink<Void> link = new BookmarkablePageLink<>("up-thread", ViewResultsPage.class,
+                ThreadNodePanel.threadPageParams(context.getViewId(), queryRef, up.getId()));
+        link.add(NavigationContext.pageContextFallback());
+        return link;
     }
 
     /**

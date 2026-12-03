@@ -22,6 +22,7 @@ public class QueryResultThreadBuilder implements Serializable {
     private AbstractResourceWithProfile pageResource = null;
     private String id = null;
     private String refRoot = null;
+    private String focusId = null;
 
     private QueryResultThreadBuilder(String markupId, QueryRef queryRef, ViewDisplay viewDisplay) {
         this.markupId = markupId;
@@ -66,6 +67,18 @@ public class QueryResultThreadBuilder implements Serializable {
         return this;
     }
 
+    /**
+     * Shows the thread from one response on, with what hangs below it, rather than every
+     * thread in the answer: where "continue this thread" leads.
+     *
+     * @param focusId the response to start from, or null for every thread
+     * @return the current builder instance
+     */
+    public QueryResultThreadBuilder focus(String focusId) {
+        this.focusId = focusId;
+        return this;
+    }
+
     public Component build() {
         ApiResponse response = ApiCache.retrieveResponseAsync(queryRef);
         Component comp = ApiResultComponent.create(markupId, queryRef, response, viewDisplay.getTitle(), this::buildThread, viewDisplay.isHideWhenEmpty());
@@ -74,7 +87,7 @@ public class QueryResultThreadBuilder implements Serializable {
     }
 
     private QueryResultThread buildThread(String markupId, ApiResponse response) {
-        QueryResultThread result = new QueryResultThread(markupId, queryRef, response, viewDisplay);
+        QueryResultThread result = new QueryResultThread(markupId, queryRef, response, viewDisplay, focusId);
         result.setContextId(contextId);
         result.setPageResource(pageResource);
         result.setResourceWithProfile(resourceWithProfile);

@@ -8,7 +8,9 @@ import com.knowledgepixels.nanodash.ViewDisplay;
 import com.knowledgepixels.nanodash.component.QueryFormPanel;
 import com.knowledgepixels.nanodash.component.QueryResultComponentFactory;
 import com.knowledgepixels.nanodash.component.QueryResultTableBuilder;
+import com.knowledgepixels.nanodash.component.QueryResultThreadBuilder;
 import com.knowledgepixels.nanodash.component.TitleBar;
+import com.knowledgepixels.nanodash.vocabulary.KPXL_TERMS;
 import org.apache.wicket.Component;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.request.mapper.parameter.INamedParameters.NamedPair;
@@ -22,7 +24,8 @@ import org.nanopub.extra.services.QueryTemplate;
  * the view's display type. This is where the form of a query-form view
  * ({@code gen:QueryFormView}) leads on submit; the form is repeated at the top with
  * the submitted values, so the search can be refined. Parameters: {@code view} (the
- * view id) and {@code queryparam_<name>} for the query parameter values.
+ * view id), {@code queryparam_<name>} for the query parameter values, and for a thread
+ * view optionally {@link #THREAD_ROOT_PARAM}.
  */
 public class ViewResultsPage extends NanodashPage {
 
@@ -30,6 +33,12 @@ public class ViewResultsPage extends NanodashPage {
      * The mount path for this page.
      */
     public static final String MOUNT_PATH = "/view-results";
+
+    /**
+     * For a thread view, the response to show the thread from, with what hangs below it,
+     * rather than every thread the query answers with: where "continue this thread" leads.
+     */
+    public static final String THREAD_ROOT_PARAM = "thread-root";
 
     /**
      * {@inheritDoc}
@@ -94,7 +103,17 @@ public class ViewResultsPage extends NanodashPage {
         if (queryForm) resultsDisplay.withTitle("");
         QueryRef queryRef = new QueryRef(view.getQuery().getQueryId(), queryParams);
         String contextId = getContextId();
-        Component results = QueryResultComponentFactory.build("results", queryRef, resultsDisplay, null, contextId, contextId, null);
+        String threadRoot = parameters.get(THREAD_ROOT_PARAM).toOptionalString();
+        Component results;
+        if (threadRoot != null && !threadRoot.isBlank() && KPXL_TERMS.THREAD_VIEW.equals(view.getViewType())) {
+            results = QueryResultThreadBuilder.create("results", queryRef, resultsDisplay)
+                    .id(contextId)
+                    .contextId(contextId)
+                    .focus(threadRoot)
+                    .build();
+        } else {
+            results = QueryResultComponentFactory.build("results", queryRef, resultsDisplay, null, contextId, contextId, null);
+        }
         if (results == null) {
             // No (or unrecognized) display type on the view: fall back to the plain result table.
             results = QueryResultTableBuilder.create("results", queryRef, resultsDisplay).plain(true).build();

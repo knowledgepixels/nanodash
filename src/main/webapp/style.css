@@ -4579,6 +4579,13 @@ a.source:hover {
   font-size: 9pt;
 }
 
+/* Above a thread shown from a response further down ("continue this thread"): back up. */
+.thread-up {
+  display: inline-block;
+  margin: 0 0 6px 0;
+  font-size: 9pt;
+}
+
 .thread-loadmore {
   border: 1px solid #0B73DA40;
   border-radius: 12px;

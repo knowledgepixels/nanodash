@@ -3,6 +3,7 @@ package com.knowledgepixels.nanodash.component;
 import com.knowledgepixels.nanodash.DiscussionThread;
 import com.knowledgepixels.nanodash.View;
 import com.knowledgepixels.nanodash.WicketApplication;
+import com.knowledgepixels.nanodash.page.ViewResultsPage;
 import org.apache.wicket.Component;
 import org.apache.wicket.ajax.markup.html.AjaxLink;
 import org.apache.wicket.markup.html.link.BookmarkablePageLink;
@@ -36,6 +37,7 @@ class ThreadNodePanelTest {
 
     private static final String ROOT = "http://example.org/statement";
     private static final String VIEW_ID = "http://example.org/np/discussion-view";
+    private static final String PAGE_RESOURCE = "http://example.org/space";
 
     private WicketTester tester;
 
@@ -126,8 +128,11 @@ class ThreadNodePanelTest {
         BookmarkablePageLink<?> link = (BookmarkablePageLink<?>) find("continueThread");
         assertNotNull(link);
         assertEquals(VIEW_ID, link.getPageParameters().get("view").toString());
-        assertEquals("http://example.org/b", link.getPageParameters().get("queryparam_resource").toString(),
-                "the view reopens rooted at the response the thread stopped under");
+        assertEquals(PAGE_RESOURCE, link.getPageParameters().get("queryparam_resource").toString(),
+                "the view's query is run as it was here, so the response is in its answer again");
+        assertEquals("http://example.org/b",
+                link.getPageParameters().get(ViewResultsPage.THREAD_ROOT_PARAM).toString(),
+                "and the thread is shown from the response it stopped under");
     }
 
     @Test
@@ -152,7 +157,8 @@ class ThreadNodePanelTest {
         when(view.getQueryField()).thenReturn("resource");
         when(view.getViewEntryActionList()).thenReturn(List.of());
         ThreadNodePanel.ThreadContext context = new ThreadNodePanel.ThreadContext(view,
-                new QueryRef("RAxqXyhP1fnjvDdX-K0z9TgnwoXf462FxV1wEAWRm_gos/check-nanopub-loaded"),
+                new QueryRef("RAxqXyhP1fnjvDdX-K0z9TgnwoXf462FxV1wEAWRm_gos/check-nanopub-loaded",
+                        "resource", PAGE_RESOURCE),
                 null, null, null, null, null, pageSize, QueryResultThread.MAX_DEPTH);
         tester.startComponentInPage(new ThreadNodePanel("panel", context, thread.getRoots().get(0), 0));
     }
