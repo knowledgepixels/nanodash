@@ -194,6 +194,31 @@ class DiscussionThreadTest {
         assertTrue(thread.getRoots().get(0).getChildren().isEmpty());
     }
 
+    @Test
+    void aThreadCanBeShownFromOneResponseOn() {
+        DiscussionThread thread = DiscussionThread.of(response(
+                by(row(ROOT, null, null, "A statement", "2026-08-14"), "http://example.org/ann"),
+                by(row("http://example.org/a", ROOT, "disputes", "A dispute", "2026-08-15"), "http://example.org/bob"),
+                by(row("http://example.org/b", "http://example.org/a", "disputes", "Its dispute", "2026-08-16"), "http://example.org/ann"),
+                by(row("http://example.org/c", "http://example.org/b", "replies", "A reply", "2026-08-17"), "http://example.org/cid"),
+                by(row("http://example.org/other", ROOT, "replies", "Another branch", "2026-08-18"), "http://example.org/dan")));
+
+        DiscussionThread part = thread.focusOn("http://example.org/b");
+
+        assertEquals(1, part.getRoots().size());
+        DiscussionThread.Node b = part.getRoots().get(0);
+        assertEquals("http://example.org/b", b.getId());
+        assertEquals(List.of("http://example.org/c"),
+                b.getChildren().stream().map(DiscussionThread.Node::getId).toList());
+        assertEquals(2, part.getResponseCount(), "the response and the one below it, not the other branch");
+        assertEquals(2, part.getPeopleCount());
+        assertEquals("disputes this dispute", b.getBadge(), "it still says what it responds to");
+        assertEquals("http://example.org/a", b.getParent().getId(), "and the way back up is kept");
+
+        assertTrue(thread.focusOn("http://example.org/unknown").isEmpty(),
+                "a response the answer does not hold gives nothing to show");
+    }
+
     private static ApiResponse response(ApiResponseEntry... rows) {
         ApiResponse response = new ApiResponse();
         response.setHeader(new String[]{DiscussionThread.COL_RESPONSE, DiscussionThread.COL_RESPONDS_TO,

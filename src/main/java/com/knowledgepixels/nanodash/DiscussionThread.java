@@ -245,6 +245,13 @@ public class DiscussionThread implements Serializable {
         }
 
         /**
+         * @return what this responds to, or null at the root
+         */
+        public Node getParent() {
+            return parent;
+        }
+
+        /**
          * @return the responses to this one, oldest first
          */
         public List<Node> getChildren() {
@@ -459,6 +466,47 @@ public class DiscussionThread implements Serializable {
             return -1;
         }
         return da.compareTo(db);
+    }
+
+    /**
+     * The part of this thread that starts from one response: that response as the only root,
+     * with everything below it. The response keeps what it responds to, so its badge still
+     * reads as it does in the whole thread ("disputes this dispute").
+     *
+     * @param id the IRI of the response to start from
+     * @return the part of the thread below it, empty where the thread holds no such response
+     */
+    public DiscussionThread focusOn(String id) {
+        Node focus = find(roots, id);
+        if (focus == null) {
+            return new DiscussionThread(List.of(), 0, 0);
+        }
+        Set<String> people = new HashSet<>();
+        collectPeople(focus, people);
+        return new DiscussionThread(List.of(focus), 1 + focus.descendantCount, people.size());
+    }
+
+    private static Node find(List<Node> nodes, String id) {
+        for (Node node : nodes) {
+            if (node.id.equals(id)) {
+                return node;
+            }
+            Node found = find(node.children, id);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static void collectPeople(Node node, Set<String> people) {
+        String user = node.getUserIri();
+        if (user != null) {
+            people.add(user);
+        }
+        for (Node child : node.children) {
+            collectPeople(child, people);
+        }
     }
 
     /**

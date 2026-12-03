@@ -27,7 +27,9 @@ import org.nanopub.Nanopub;
 
 import com.knowledgepixels.nanodash.template.TemplateUnavailableException;
 import com.knowledgepixels.nanodash.DiscussionThread;
+import com.knowledgepixels.nanodash.MagicQueryParams;
 import com.knowledgepixels.nanodash.NanodashSession;
+import com.knowledgepixels.nanodash.NavigationContext;
 import com.knowledgepixels.nanodash.SpaceMemberRole;
 import com.knowledgepixels.nanodash.Utils;
 import com.knowledgepixels.nanodash.View;
@@ -401,6 +403,7 @@ public class ThreadNodePanel extends Panel {
                 + countText(node.getDescendantCount()) + ", "
                 + node.getDepthBelow() + " " + (node.getDepthBelow() == 1 ? "level" : "levels") + " deep)"));
         continueLink.setVisible(tooDeep && !children.isEmpty() && context.getViewId() != null);
+        continueLink.add(NavigationContext.pageContextFallback());
         area.add(continueLink);
 
         area.setVisible(!children.isEmpty());
@@ -408,12 +411,34 @@ public class ThreadNodePanel extends Panel {
     }
 
     private PageParameters continueParams() {
-        PageParameters params = new PageParameters();
         if (context.getViewId() == null) {
-            return params;
+            return new PageParameters();
         }
-        params.set("view", context.getViewId());
-        params.set("queryparam_" + context.getQueryField(), node.getId());
+        return threadPageParams(context.getViewId(), context.getQueryRef(), node.getId());
+    }
+
+    /**
+     * The parameters of the results page that shows a thread view from one response on: the
+     * view, its query with the parameters it was run with here, and the response to start
+     * from. The query stays as it is, so whatever query the view has, the response is in its
+     * answer again; the page then shows the response and what hangs below it. Session-bound
+     * parameters are left out, as the results page binds them anew.
+     *
+     * @param viewId   the thread view
+     * @param queryRef the view's query as it was run, or null
+     * @param rootId   the response to start from
+     * @return the page parameters for {@link ViewResultsPage}
+     */
+    static PageParameters threadPageParams(String viewId, org.nanopub.extra.services.QueryRef queryRef, String rootId) {
+        PageParameters params = new PageParameters();
+        params.set("view", viewId);
+        if (queryRef != null && queryRef.getParams() != null) {
+            for (var entry : queryRef.getParams().entries()) {
+                if (MagicQueryParams.isMagic(entry.getKey())) continue;
+                params.add("queryparam_" + entry.getKey(), entry.getValue());
+            }
+        }
+        params.set(ViewResultsPage.THREAD_ROOT_PARAM, rootId);
         return params;
     }
 
