@@ -23,7 +23,9 @@ import org.apache.wicket.model.LoadableDetachableModel;
 import org.apache.wicket.model.Model;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.eclipse.rdf4j.model.IRI;
+import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Statement;
+import org.eclipse.rdf4j.model.Value;
 import org.eclipse.rdf4j.model.util.Values;
 import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
@@ -33,6 +35,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -165,12 +168,18 @@ public class ResourcePartPage extends NanodashPage {
      * {@code dct:title} and nothing else: the MIRA schema does, and its shapes are closed,
      * so an {@code rdfs:label} cannot simply be added alongside. Without this fallback such
      * a part page is headed by the tail of its IRI.
+     * <p>
+     * A resource may carry several {@code rdfs:label}s, one per language: a vocabulary term
+     * with its translations does. Nanodash is in English, so an English label is preferred,
+     * then one without a language tag, then any other; among equals, the first one stated.
      *
      * @param nanopub    the nanopublication defining the resource
      * @param resourceId the resource whose label to look up
      * @return the declared label, or null if the nanopublication declares none
      */
     static String getDeclaredLabel(Nanopub nanopub, String resourceId) {
+        String label = null;
+        int labelRank = Integer.MAX_VALUE;
         String schemaTitle = null;
         String dctTitle = null;
         for (Statement st : nanopub.getAssertion()) {
@@ -178,7 +187,12 @@ public class ResourcePartPage extends NanodashPage {
                 continue;
             }
             if (st.getPredicate().equals(RDFS.LABEL)) {
-                return st.getObject().stringValue();
+                int rank = languageRank(st.getObject());
+                if (rank < labelRank) {
+                    label = st.getObject().stringValue();
+                    labelRank = rank;
+                }
+                continue;
             }
             if (st.getObject().stringValue().isBlank()) {
                 continue;
@@ -190,7 +204,24 @@ public class ResourcePartPage extends NanodashPage {
                 dctTitle = st.getObject().stringValue();
             }
         }
+        if (label != null) {
+            return label;
+        }
         return schemaTitle != null ? schemaTitle : dctTitle;
+    }
+
+    /**
+     * How well a label's language suits the English interface: lower is better.
+     *
+     * @param label the label value
+     * @return 0 for English, 1 for no language tag (or a non-literal), 2 for another language
+     */
+    private static int languageRank(Value label) {
+        if (!(label instanceof Literal literal) || literal.getLanguage().isEmpty()) {
+            return 1;
+        }
+        String language = literal.getLanguage().get().toLowerCase(Locale.ROOT);
+        return language.equals("en") || language.startsWith("en-") ? 0 : 2;
     }
 
     /**
