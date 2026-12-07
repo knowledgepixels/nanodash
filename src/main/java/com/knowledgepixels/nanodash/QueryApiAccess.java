@@ -25,7 +25,9 @@ public class QueryApiAccess {
     public static final String GET_LATEST_USERS = "RAr27GmRUKQmvPbfmB34N9l9lX-xYK7nQhvOMbQCk3byI/get-latest-users";
     public static final String GET_MOST_RECENT_NANOPUBS = "RAYNg6rfvXIVvJY2u8oS0EEjxnVvimLLVZG1rOar_nWIY/get-most-recent-nanopubs";
     public static final String GET_PUBLISHER_VERSION = "RAPGhXDRzeGu-Qk0AkjleEtxMxqAvJ-dZn7985gzAbyhs/get-publisher-version";
-    public static final String GET_LATEST_VERSION_OF_NP = "RAiRsB2YywxjsBMkVRTREJBooXhf2ZOHoUs5lxciEl37I/get-latest-version-of-np";
+    // The two queries of the version resolution rule are named in nanopub-java, where the rule
+    // is (issue #968).
+    public static final String GET_LATEST_VERSION_OF_NP = GovernedVersions.GET_LATEST_VERSION_OF_NP;
     // Minimal single-lookup probe for whether a given nanopub has been loaded by the
     // answering Nanopub Query instance; used to time post-publish refreshes (issue #629).
     public static final String CHECK_NANOPUB_LOADED = "RAxqXyhP1fnjvDdX-K0z9TgnwoXf462FxV1wEAWRm_gos/check-nanopub-loaded";
@@ -185,7 +187,7 @@ public class QueryApiAccess {
     // median 0.5s -> 0.2s, worst case 20-60s -> about 1s. Source at
     // docs/queries/get-latest-governed-version.trig; see
     // docs/views-and-presets-as-maintained-resources.md.
-    public static final String GET_LATEST_GOVERNED_VERSION = "RAyB49tPLdgMjwmG9alOjtK2wSvxLGPunfncFk57elB-Q/get-latest-governed-version";
+    public static final String GET_LATEST_GOVERNED_VERSION = GovernedVersions.GET_LATEST_GOVERNED_VERSION;
     public static final String GET_SUB_SPACE_LINKS = "RAWgoQbP9_B9h3Bnwd1FGYX1gLYPyZFOxaeqIeA3TTPSU/get-sub-space-links";
     // The label is the resource's own rdfs:label from the declaring nanopublication's
     // assertion, falling back to that nanopublication's label. The previous version

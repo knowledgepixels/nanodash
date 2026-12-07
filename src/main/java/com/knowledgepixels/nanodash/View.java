@@ -28,6 +28,7 @@ import org.eclipse.rdf4j.query.parser.ParsedQuery;
 import org.eclipse.rdf4j.query.parser.QueryParserUtil;
 import org.nanopub.Nanopub;
 import org.nanopub.NanopubUtils;
+import org.nanopub.extra.services.GovernedVersions;
 import org.nanopub.extra.services.QueryRef;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -351,7 +352,7 @@ public class View implements Serializable {
      * lookup the resolution goes through, i.e. the governed-version query for a
      * view that floats within its space, the supersedes-chain lookup for one that
      * does not, and the governed-version query of each version it was handed over
-     * to on the way (see {@link GovernedVersions#resolve(Nanopub)}). For a view that
+     * to on the way (see {@link CachedGovernedVersions#resolve(Nanopub)}). For a view that
      * cannot be loaded, the supersedes-chain lookup is answered by
      * {@link QueryApiAccess#getLatestVersionId(String)}, so its memo is forgotten
      * along with the cached response.
@@ -360,7 +361,7 @@ public class View implements Serializable {
         String npId = toNanopubId(viewId);
         View pinned = getExactVersion(viewId, npId);
         if (pinned != null && pinned.getNanopub() != null) {
-            GovernedVersions.forgetResolution(pinned.getNanopub());
+            CachedGovernedVersions.forgetResolution(pinned.getNanopub());
         } else {
             QueryApiAccess.forgetLatestVersion(npId);
             ApiCache.clearCache(new QueryRef(QueryApiAccess.GET_LATEST_VERSION_OF_NP, "np", npId), 0);
@@ -387,7 +388,7 @@ public class View implements Serializable {
      * a governed version whose version-independent IRI the space doesn't maintain yet (resolved by the same
      * governed-version query). A supersedes chain that ends at a version handing the
      * view over to a space is followed on into that space's versions, see
-     * {@link GovernedVersions#resolve(Nanopub)} and
+     * {@link CachedGovernedVersions#resolve(Nanopub)} and
      * docs/views-and-presets-as-maintained-resources.md. The pin is the floor: on an
      * empty result (or any failure) the pinned version stands, un-revalidated.
      */
@@ -397,7 +398,7 @@ public class View implements Serializable {
         // configurable at some point, so one can make it a fixed version.
         try {
             GovernedVersions.Resolution resolution = (pinned != null && pinned.getNanopub() != null)
-                    ? GovernedVersions.resolve(pinned.getNanopub())
+                    ? CachedGovernedVersions.resolve(pinned.getNanopub())
                     : new GovernedVersions.Resolution(QueryApiAccess.getLatestVersionId(npId), null);
             if (resolution.staysAt(npId)) {
                 return pinned;

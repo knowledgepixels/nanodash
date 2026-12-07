@@ -9,6 +9,7 @@ import org.nanopub.Nanopub;
 import org.nanopub.NanopubImpl;
 import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.ApiResponseEntry;
+import org.nanopub.extra.services.GovernedVersions;
 import org.nanopub.extra.services.QueryRef;
 
 import java.io.File;

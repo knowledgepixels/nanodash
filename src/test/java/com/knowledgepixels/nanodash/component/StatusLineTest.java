@@ -1,6 +1,5 @@
 package com.knowledgepixels.nanodash.component;
 
-import com.knowledgepixels.nanodash.GovernedVersions;
 import org.apache.wicket.Component;
 import org.apache.wicket.util.tester.WicketTester;
 import org.eclipse.rdf4j.rio.RDFFormat;
@@ -10,6 +9,7 @@ import org.nanopub.Nanopub;
 import org.nanopub.NanopubImpl;
 import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.ApiResponseEntry;
+import org.nanopub.extra.services.GovernedVersions;
 import org.nanopub.testsuite.NanopubTestSuite;
 import org.nanopub.testsuite.TestSuiteCategory;
 import org.nanopub.testsuite.TestSuiteEntry;

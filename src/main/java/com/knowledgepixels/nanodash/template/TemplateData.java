@@ -6,7 +6,7 @@ import org.nanopub.templates.NanopubResolver;
 
 import com.knowledgepixels.nanodash.lookup.ThingOrigins;
 import com.knowledgepixels.nanodash.ApiCache;
-import com.knowledgepixels.nanodash.GovernedVersions;
+import com.knowledgepixels.nanodash.CachedGovernedVersions;
 import com.knowledgepixels.nanodash.QueryApiAccess;
 import com.knowledgepixels.nanodash.Utils;
 import net.trustyuri.TrustyUriUtils;
@@ -15,6 +15,7 @@ import org.eclipse.rdf4j.model.Statement;
 import org.nanopub.Nanopub;
 import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.ApiResponseEntry;
+import org.nanopub.extra.services.GovernedVersions;
 import org.nanopub.extra.services.QueryRef;
 import org.nanopub.vocabulary.NTEMPLATE;
 import org.slf4j.Logger;
@@ -290,7 +291,7 @@ public class TemplateData implements Serializable {
      * a governed version whose version-independent IRI isn't a maintained resource of the space yet
      * (answered by the same governed-version query). A supersedes chain that ends
      * at a version handing the template over to a space is followed on into that
-     * space's versions ({@link GovernedVersions#resolve(org.nanopub.Nanopub)}). Accepts
+     * space's versions ({@link CachedGovernedVersions#resolve(org.nanopub.Nanopub)}). Accepts
      * either ID form (nanopublication URI or embedded template-node IRI) and
      * returns the latest version's canonical ID ({@link Template#getId()}) — so
      * even when there is no newer version, the given ID is normalized to canonical
@@ -352,7 +353,7 @@ public class TemplateData implements Serializable {
         return template != null && template.getGoverningSpace() != null && template.getVersionIndependentIri() != null;
     }
     /**
-     * Resolves the pinned template with {@link GovernedVersions#resolve(org.nanopub.Nanopub)}:
+     * Resolves the pinned template with {@link CachedGovernedVersions#resolve(org.nanopub.Nanopub)}:
      * the latest space-governed version of its (version-independent IRI, space) pair, or, if it
      * declares no governance or the space doesn't maintain that IRI, the head of the pin's own supersedes
      * chain, followed on into a space's versions where that head hands the template over.
@@ -363,7 +364,7 @@ public class TemplateData implements Serializable {
     private String resolveTemplateId(Template pinned) {
         try {
             String npId = pinned.getNanopub().getUri().stringValue();
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(pinned.getNanopub());
+            GovernedVersions.Resolution resolution = CachedGovernedVersions.resolve(pinned.getNanopub());
             if (resolution.staysAt(npId)) return null;
             Template resolved = getTemplate(resolution.versionIri() != null
                     ? resolution.versionIri() : resolution.nanopubId());
