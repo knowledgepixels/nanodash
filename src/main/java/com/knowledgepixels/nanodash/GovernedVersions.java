@@ -224,6 +224,60 @@ public class GovernedVersions {
     }
 
     /**
+     * Builds the query reference for the head of a nanopublication's same-key supersedes
+     * chain.
+     *
+     * @param npId the nanopublication
+     * @return the query reference
+     */
+    static QueryRef getSupersedesQueryRef(String npId) {
+        return new QueryRef(QueryApiAccess.GET_LATEST_VERSION_OF_NP, "np", npId);
+    }
+
+    /**
+     * Reads the head of a supersedes chain off a {@link QueryApiAccess#GET_LATEST_VERSION_OF_NP}
+     * response. Only a single row names a head: a chain that forked has several, and none of
+     * them is then taken.
+     *
+     * @param response the query response, may be null
+     * @return the {@code latest} value of the single row, or null if the response is null or
+     * doesn't have exactly one row
+     */
+    static String getSupersedesHead(ApiResponse response) {
+        if (response == null || response.getData().size() != 1) return null;
+        return getValue(response, "latest");
+    }
+
+    /**
+     * The two lookups a resolution is made of: the response to a query, and a
+     * nanopublication. They are kept apart from the rule so that it doesn't depend on how
+     * they are answered (from a cache, or directly), and so that resolving and forgetting
+     * retrace the same steps.
+     * <p>
+     * A lookup that fails says so by throwing, and the exception passes through
+     * {@link #resolve(Nanopub, Lookups)} to the caller. Returning nothing means something
+     * else: that there is no candidate, respectively no such nanopublication, in which case
+     * resolution stays where it is.
+     */
+    interface Lookups {
+
+        /**
+         * @param ref the governed-version query for a pin (see {@link #getQueryRef(GovernedRef)})
+         *            or the supersedes query for a nanopublication (see
+         *            {@link #getSupersedesQueryRef(String)})
+         * @return its response, or null if there is none
+         */
+        ApiResponse query(QueryRef ref);
+
+        /**
+         * @param npId a nanopublication reached along a supersedes chain
+         * @return the nanopublication, or null if there is none to be had
+         */
+        Nanopub nanopub(String npId);
+
+    }
+
+    /**
      * Resolves a reference to a definition (a view, a template, a preset) to the version it
      * currently stands for, also where the definition was handed over from one authority to
      * another along the way.
@@ -240,89 +294,23 @@ public class GovernedVersions {
      * version-independent IRI keeps it: a governed result is final, whatever later versions by its members
      * declare, so a member cannot move a definition out of its space. See
      * docs/views-and-presets-as-maintained-resources.md.
-     * <p>
-     * This blocks on whatever lookups aren't cached yet.
      *
-     * @param pinned the nanopublication of the referenced version
+     * @param pinned  the nanopublication of the referenced version
+     * @param lookups how the queries and nanopublications along the way are looked up
      * @return where the reference lands, which is the pin itself if nothing newer applies
      */
-    public static Resolution resolve(Nanopub pinned) {
-        return walk(pinned, new Lookups() {
-            @Override
-            public String supersedesHead(String npId) {
-                return QueryApiAccess.getLatestVersionId(npId);
-            }
-
-            @Override
-            public ApiResponse governedVersion(QueryRef ref) {
-                return ApiCache.retrieveResponseSync(ref, false);
-            }
-        });
-    }
-
-    /**
-     * Marks every lookup a resolution of the given pin goes through as outdated, so that the
-     * next {@link #resolve(Nanopub)} asks the query API again at each step instead of
-     * answering from a memo or cache that can be a minute old. For the places where the user
-     * explicitly asks for current data, such as {@link View#refreshLatestVersion(String)}. The
-     * steps are retraced from what the caches hold, without querying anything.
-     *
-     * @param pinned the nanopublication of the referenced version
-     */
-    public static void forgetResolution(Nanopub pinned) {
-        walk(pinned, new Lookups() {
-            @Override
-            public String supersedesHead(String npId) {
-                QueryRef ref = new QueryRef(QueryApiAccess.GET_LATEST_VERSION_OF_NP, "np", npId);
-                ApiResponse cached = ApiCache.retrieveStaleResponse(ref);
-                QueryApiAccess.forgetLatestVersion(npId);
-                ApiCache.clearCache(ref, 0);
-                if (cached == null || cached.getData().size() != 1) return npId;
-                String head = cached.getData().getFirst().get("latest");
-                return head == null || head.isEmpty() ? npId : head;
-            }
-
-            @Override
-            public ApiResponse governedVersion(QueryRef ref) {
-                ApiResponse cached = ApiCache.retrieveStaleResponse(ref);
-                ApiCache.clearCache(ref, 0);
-                return cached;
-            }
-        });
-    }
-
-    /**
-     * The two lookups a resolution is made of, so that resolving and forgetting retrace the
-     * same steps.
-     */
-    private interface Lookups {
-
-        /**
-         * @param npId a nanopublication
-         * @return the head of its same-key supersedes chain, or the nanopublication itself
-         */
-        String supersedesHead(String npId);
-
-        /**
-         * @param ref the governed-version query for a pin
-         * @return its response, possibly null
-         */
-        ApiResponse governedVersion(QueryRef ref);
-
-    }
-
-    private static Resolution walk(Nanopub pinned, Lookups lookups) {
+    static Resolution resolve(Nanopub pinned, Lookups lookups) {
         String pinId = pinned.getUri().stringValue();
         Resolution current = new Resolution(pinId, null);
         GovernedRef ref = findGovernedRef(pinned);
         Set<String> seen = new HashSet<>();
         seen.add(pinId);
         if (ref == null) {
-            String headId = lookups.supersedesHead(pinId);
+            String headId = getSupersedesHead(lookups.query(getSupersedesQueryRef(pinId)));
             if (headId == null || headId.equals(pinId)) return current;
             current = new Resolution(headId, null);
         } else {
-            ApiResponse response = lookups.governedVersion(getQueryRef(ref));
+            ApiResponse response = lookups.query(getQueryRef(ref));
             String npId = getVersionNanopubIri(response);
             // No candidate: the pin is the floor.
             if (npId == null) return current;
@@ -333,9 +321,9 @@ public class GovernedVersions {
         // its own, the definition was handed over, and resolution carries on within that pair.
         for (int i = 0; i < MAX_HANDOVERS; i++) {
             if (!seen.add(current.nanopubId())) break;
-            GovernedRef next = findGovernedRef(Utils.getAsNanopub(current.nanopubId()));
+            GovernedRef next = findGovernedRef(lookups.nanopub(current.nanopubId()));
             if (next == null || next.isSamePairAs(ref)) break;
-            ApiResponse response = lookups.governedVersion(getQueryRef(next));
+            ApiResponse response = lookups.query(getQueryRef(next));
             String npId = getVersionNanopubIri(response);
             // The receiving space maintains the version-independent IRI but has no version of it: the version
             // handing it over is the floor.
@@ -346,5 +334,65 @@ public class GovernedVersions {
         }
         return current;
     }
+
+    // What follows is the part that is specific to Nanodash: the lookups as its caches
+    // answer them. The rule above doesn't depend on it (issue #968).
+
+    /**
+     * Resolves a reference to a definition to the version it currently stands for, see
+     * {@link #resolve(Nanopub, Lookups)}, with the lookups answered through the caches: a
+     * query by {@link ApiCache}, which gives a response of up to a minute ago without asking
+     * again and an older one while it is refreshed in the background, and a nanopublication
+     * by {@link Utils#getAsNanopub(String)}.
+     * <p>
+     * This blocks on whatever lookups aren't cached yet. A query that fails makes this throw;
+     * the callers then keep the pin.
+     *
+     * @param pinned the nanopublication of the referenced version
+     * @return where the reference lands, which is the pin itself if nothing newer applies
+     */
+    public static Resolution resolve(Nanopub pinned) {
+        return resolve(pinned, CACHED);
+    }
+
+    /**
+     * Marks every lookup a resolution of the given pin goes through as outdated, so that the
+     * next {@link #resolve(Nanopub)} asks the query API again at each step instead of
+     * answering from a cache that can be a minute old. For the places where the user
+     * explicitly asks for current data, such as {@link View#refreshLatestVersion(String)}. The
+     * steps are retraced from what the caches hold, without querying anything.
+     *
+     * @param pinned the nanopublication of the referenced version
+     */
+    public static void forgetResolution(Nanopub pinned) {
+        resolve(pinned, FORGETTING);
+    }
+
+    private static final Lookups CACHED = new Lookups() {
+        @Override
+        public ApiResponse query(QueryRef ref) {
+            return ApiCache.retrieveResponseSync(ref, false);
+        }
+
+        @Override
+        public Nanopub nanopub(String npId) {
+            return Utils.getAsNanopub(npId);
+        }
+    };
+
+    // Answers with what the cache holds, however outdated, and marks it for a refresh.
+    private static final Lookups FORGETTING = new Lookups() {
+        @Override
+        public ApiResponse query(QueryRef ref) {
+            ApiResponse cached = ApiCache.retrieveStaleResponse(ref);
+            ApiCache.clearCache(ref, 0);
+            return cached;
+        }
+
+        @Override
+        public Nanopub nanopub(String npId) {
+            return Utils.getAsNanopub(npId);
+        }
+    };
 
 }

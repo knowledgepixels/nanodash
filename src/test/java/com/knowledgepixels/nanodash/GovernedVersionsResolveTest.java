@@ -10,7 +10,14 @@ import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.ApiResponseEntry;
 import org.nanopub.extra.services.QueryRef;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -22,10 +29,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 /**
- * Tests for {@link GovernedVersions#resolve(Nanopub)} and
- * {@link GovernedVersions#forgetResolution(Nanopub)}: a definition reference follows the
- * governance a version declares, including a hand-over along a supersedes chain — from no
+ * Tests for the resolution of a definition reference in {@link GovernedVersions}: it follows
+ * the governance a version declares, including a hand-over along a supersedes chain — from no
  * governance to a space, or from a space that doesn't maintain the version-independent IRI (any more) to another.
+ * <p>
+ * The rule ({@link GovernedVersions#resolve(Nanopub, GovernedVersions.Lookups)}) is tested
+ * against lookups given by the test. The tests at the end are about how Nanodash answers the
+ * lookups from its caches, in {@link GovernedVersions#resolve(Nanopub)} and
+ * {@link GovernedVersions#forgetResolution(Nanopub)}.
  */
 class GovernedVersionsResolveTest {
 
@@ -90,6 +101,264 @@ class GovernedVersionsResolveTest {
         return response;
     }
 
+    /**
+     * A response of the supersedes query with one row for each of the given heads.
+     */
+    private static ApiResponse heads(String... npIds) {
+        ApiResponse response = new ApiResponse();
+        for (String npId : npIds) {
+            ApiResponseEntry entry = new ApiResponseEntry();
+            entry.add("latest", npId);
+            response.getData().add(entry);
+        }
+        return response;
+    }
+
+    /**
+     * Lookups answered from what a test has put in. A query without a response and a
+     * nanopublication that was not put in give null.
+     */
+    private static class TestLookups implements GovernedVersions.Lookups {
+
+        private final Map<String, ApiResponse> responses = new HashMap<>();
+        private final Map<String, Nanopub> nanopubs = new HashMap<>();
+        private final List<QueryRef> queries = new ArrayList<>();
+
+        TestLookups supersedes(String npId, ApiResponse response) {
+            responses.put(GovernedVersions.getSupersedesQueryRef(npId).getAsUrlString(), response);
+            return this;
+        }
+
+        TestLookups governed(String space, String pinId, ApiResponse response) {
+            responses.put(GovernedVersions.getQueryRef(KIND, space, pinId).getAsUrlString(), response);
+            return this;
+        }
+
+        TestLookups nanopub(Nanopub np) {
+            nanopubs.put(np.getUri().stringValue(), np);
+            return this;
+        }
+
+        @Override
+        public ApiResponse query(QueryRef ref) {
+            queries.add(ref);
+            return responses.get(ref.getAsUrlString());
+        }
+
+        @Override
+        public Nanopub nanopub(String npId) {
+            return nanopubs.get(npId);
+        }
+
+        long count(String queryId) {
+            return queries.stream().filter(ref -> queryId.equals(ref.getQueryId())).count();
+        }
+
+        long governedQueries() {
+            return count(QueryApiAccess.GET_LATEST_GOVERNED_VERSION);
+        }
+
+        long supersedesQueries() {
+            return count(QueryApiAccess.GET_LATEST_VERSION_OF_NP);
+        }
+
+    }
+
+    @Test
+    void ungovernedPinFollowsItsSupersedesChain() throws Exception {
+        TestLookups lookups = new TestLookups()
+                .supersedes(NP_1, heads(NP_2))
+                .nanopub(version(NP_2, null));
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, null), lookups);
+
+        assertEquals(new GovernedVersions.Resolution(NP_2, null), resolution);
+        assertEquals(0, lookups.governedQueries());
+    }
+
+    @Test
+    void ungovernedPinThatIsItsOwnHeadStays() throws Exception {
+        TestLookups lookups = new TestLookups().supersedes(NP_1, heads(NP_1));
+
+        assertTrue(GovernedVersions.resolve(version(NP_1, null), lookups).staysAt(NP_1));
+    }
+
+    @Test
+    void ungovernedPinWithoutAnswerStays() throws Exception {
+        assertTrue(GovernedVersions.resolve(version(NP_1, null), new TestLookups()).staysAt(NP_1));
+        assertTrue(GovernedVersions.resolve(version(NP_1, null),
+                new TestLookups().supersedes(NP_1, new ApiResponse())).staysAt(NP_1));
+    }
+
+    /**
+     * A chain that forked has several heads. None of them is the one the pin stands for.
+     */
+    @Test
+    void ungovernedPinWithSeveralHeadsStays() throws Exception {
+        TestLookups lookups = new TestLookups().supersedes(NP_1, heads(NP_2, NP_3));
+
+        assertTrue(GovernedVersions.resolve(version(NP_1, null), lookups).staysAt(NP_1));
+    }
+
+    @Test
+    void handOverToASpaceIsFollowedIntoThatSpacesVersions() throws Exception {
+        // V1 is ungoverned; its key superseded it with V2, which declares space A; the
+        // newest version of (kind, A) by a member of A is V3, from another key.
+        TestLookups lookups = new TestLookups()
+                .supersedes(NP_1, heads(NP_2))
+                .nanopub(version(NP_2, SPACE_A))
+                .governed(SPACE_A, NP_2, response(NP_3, "governed"));
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, null), lookups);
+
+        assertEquals(new GovernedVersions.Resolution(NP_3, def(NP_3)), resolution);
+    }
+
+    @Test
+    void handOverToASpaceNotMaintainingTheKindStopsAtTheHead() throws Exception {
+        // Space A doesn't maintain the version-independent IRI: the query follows V2's own supersedes chain,
+        // of which V2 is the head.
+        TestLookups lookups = new TestLookups()
+                .supersedes(NP_1, heads(NP_2))
+                .nanopub(version(NP_2, SPACE_A))
+                .governed(SPACE_A, NP_2, response(NP_2, "supersedes"));
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, null), lookups);
+
+        assertEquals(NP_2, resolution.nanopubId());
+        assertEquals(1, lookups.governedQueries());
+    }
+
+    @Test
+    void handOverToASpaceWithoutVersionsKeepsTheHandingOverVersion() throws Exception {
+        TestLookups lookups = new TestLookups()
+                .supersedes(NP_1, heads(NP_2))
+                .nanopub(version(NP_2, SPACE_A))
+                .governed(SPACE_A, NP_2, new ApiResponse());
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, null), lookups);
+
+        assertEquals(new GovernedVersions.Resolution(NP_2, null), resolution);
+    }
+
+    /**
+     * Without the version that was reached, it cannot be told whether it hands the definition
+     * over, and resolution stays at it.
+     */
+    @Test
+    void headThatCannotBeLoadedEndsResolution() throws Exception {
+        TestLookups lookups = new TestLookups().supersedes(NP_1, heads(NP_2));
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, null), lookups);
+
+        assertEquals(new GovernedVersions.Resolution(NP_2, null), resolution);
+        assertEquals(0, lookups.governedQueries());
+    }
+
+    @Test
+    void governedPinWithoutCandidateStaysAtThePin() throws Exception {
+        TestLookups lookups = new TestLookups().governed(SPACE_A, NP_1, new ApiResponse());
+
+        assertTrue(GovernedVersions.resolve(version(NP_1, SPACE_A), lookups).staysAt(NP_1));
+        assertEquals(0, lookups.supersedesQueries());
+    }
+
+    /**
+     * A space that maintains the version-independent IRI keeps it: a member's version declaring another space is
+     * not a hand-over, however new it is.
+     */
+    @Test
+    void governedResultIsFinal() throws Exception {
+        TestLookups lookups = new TestLookups()
+                .governed(SPACE_A, NP_1, response(NP_2, "governed"))
+                .nanopub(version(NP_2, SPACE_B));
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, SPACE_A), lookups);
+
+        assertEquals(new GovernedVersions.Resolution(NP_2, def(NP_2)), resolution);
+        assertEquals(1, lookups.governedQueries());
+    }
+
+    @Test
+    void spaceThatLetGoHandsOverToAnotherSpace() throws Exception {
+        // Space A no longer maintains the version-independent IRI, so the query follows V1's
+        // supersedes chain to V2, which declares space B; B maintains it, its newest version is V3.
+        TestLookups lookups = new TestLookups()
+                .governed(SPACE_A, NP_1, response(NP_2, "supersedes"))
+                .nanopub(version(NP_2, SPACE_B))
+                .governed(SPACE_B, NP_2, response(NP_3, "governed"));
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, SPACE_A), lookups);
+
+        assertEquals(new GovernedVersions.Resolution(NP_3, def(NP_3)), resolution);
+    }
+
+    @Test
+    void headOfTheSameUnmaintainedPairIsNotQueriedAgain() throws Exception {
+        TestLookups lookups = new TestLookups()
+                .governed(SPACE_A, NP_1, response(NP_2, "supersedes"))
+                .nanopub(version(NP_2, SPACE_A));
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, SPACE_A), lookups);
+
+        assertEquals(new GovernedVersions.Resolution(NP_2, def(NP_2)), resolution);
+        assertEquals(1, lookups.governedQueries());
+    }
+
+    @Test
+    void headThatDropsGovernanceEndsResolution() throws Exception {
+        TestLookups lookups = new TestLookups()
+                .governed(SPACE_A, NP_1, response(NP_2, "supersedes"))
+                .nanopub(version(NP_2, null));
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, SPACE_A), lookups);
+
+        assertEquals(NP_2, resolution.nanopubId());
+        assertEquals(0, lookups.supersedesQueries());
+    }
+
+    @Test
+    void handOversThatLoopBackTerminate() throws Exception {
+        Nanopub v1 = version(NP_1, SPACE_A);
+        TestLookups lookups = new TestLookups()
+                .nanopub(v1)
+                .nanopub(version(NP_2, SPACE_B))
+                .governed(SPACE_A, NP_1, response(NP_2, "supersedes"))
+                .governed(SPACE_B, NP_2, response(NP_1, "supersedes"));
+
+        GovernedVersions.Resolution resolution = GovernedVersions.resolve(v1, lookups);
+
+        assertEquals(NP_1, resolution.nanopubId());
+        assertEquals(2, lookups.governedQueries());
+    }
+
+    /**
+     * A lookup that fails is not taken for one without a candidate: the failure reaches the
+     * caller, who decides what to do without an answer.
+     */
+    @Test
+    void failingLookupIsPassedOnToTheCaller() throws Exception {
+        IllegalStateException failure = new IllegalStateException("query service not reachable");
+        GovernedVersions.Lookups failing = new GovernedVersions.Lookups() {
+            @Override
+            public ApiResponse query(QueryRef ref) {
+                throw failure;
+            }
+
+            @Override
+            public Nanopub nanopub(String npId) {
+                return null;
+            }
+        };
+
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> GovernedVersions.resolve(version(NP_1, null), failing)));
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> GovernedVersions.resolve(version(NP_1, SPACE_A), failing)));
+    }
+
+    // The tests below are about how Nanodash answers the lookups from its caches.
+
     private static ArgumentMatcher<QueryRef> governedQueryFor(String space, String pinId) {
         return ref -> ref != null && QueryApiAccess.GET_LATEST_GOVERNED_VERSION.equals(ref.getQueryId())
                 && ref.getParams().get("kind").contains(KIND)
@@ -102,185 +371,27 @@ class GovernedVersionsResolveTest {
                 && ref.getParams().get("np").contains(npId);
     }
 
-    @Test
-    void ungovernedPinFollowsItsSupersedesChain() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            Nanopub v1 = version(NP_1, null);
-            utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, null));
-            api.when(() -> QueryApiAccess.getLatestVersionId(NP_1)).thenReturn(NP_2);
-
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(v1);
-
-            assertEquals(new GovernedVersions.Resolution(NP_2, null), resolution);
-            cache.verify(() -> ApiCache.retrieveResponseSync(any(), eq(false)), never());
-        }
-    }
-
-    @Test
-    void ungovernedPinThatIsItsOwnHeadStays() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            api.when(() -> QueryApiAccess.getLatestVersionId(NP_1)).thenReturn(NP_1);
-
-            assertTrue(GovernedVersions.resolve(version(NP_1, null)).staysAt(NP_1));
-        }
-    }
-
-    @Test
-    void handOverToASpaceIsFollowedIntoThatSpacesVersions() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            // V1 is ungoverned; its key superseded it with V2, which declares space A; the
-            // newest version of (kind, A) by a member of A is V3, from another key.
-            utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, SPACE_A));
-            api.when(() -> QueryApiAccess.getLatestVersionId(NP_1)).thenReturn(NP_2);
-            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_A, NP_2)), eq(false)))
-                    .thenReturn(response(NP_3, "governed"));
-
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, null));
-
-            assertEquals(new GovernedVersions.Resolution(NP_3, def(NP_3)), resolution);
-        }
-    }
-
-    @Test
-    void handOverToASpaceNotMaintainingTheKindStopsAtTheHead() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, SPACE_A));
-            api.when(() -> QueryApiAccess.getLatestVersionId(NP_1)).thenReturn(NP_2);
-            // Space A doesn't maintain the version-independent IRI: the query follows V2's own supersedes chain,
-            // of which V2 is the head.
-            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_A, NP_2)), eq(false)))
-                    .thenReturn(response(NP_2, "supersedes"));
-
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, null));
-
-            assertEquals(NP_2, resolution.nanopubId());
-            cache.verify(() -> ApiCache.retrieveResponseSync(any(), eq(false)), times(1));
-        }
-    }
-
-    @Test
-    void handOverToASpaceWithoutVersionsKeepsTheHandingOverVersion() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, SPACE_A));
-            api.when(() -> QueryApiAccess.getLatestVersionId(NP_1)).thenReturn(NP_2);
-            cache.when(() -> ApiCache.retrieveResponseSync(any(), eq(false))).thenReturn(new ApiResponse());
-
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, null));
-
-            assertEquals(new GovernedVersions.Resolution(NP_2, null), resolution);
-        }
-    }
-
-    @Test
-    void governedPinWithoutCandidateStaysAtThePin() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            cache.when(() -> ApiCache.retrieveResponseSync(any(), eq(false))).thenReturn(new ApiResponse());
-
-            assertTrue(GovernedVersions.resolve(version(NP_1, SPACE_A)).staysAt(NP_1));
-            api.verify(() -> QueryApiAccess.getLatestVersionId(anyString()), never());
-        }
-    }
-
     /**
-     * A space that maintains the version-independent IRI keeps it: a member's version declaring another space is
-     * not a hand-over, however new it is.
+     * Both queries are answered by the API cache, and the nanopublication along the way by
+     * the nanopublication cache. The memo of {@link QueryApiAccess#getLatestVersionId(String)}
+     * is not involved.
      */
     @Test
-    void governedResultIsFinal() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, SPACE_B));
-            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_A, NP_1)), eq(false)))
-                    .thenReturn(response(NP_2, "governed"));
-
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, SPACE_A));
-
-            assertEquals(new GovernedVersions.Resolution(NP_2, def(NP_2)), resolution);
-            cache.verify(() -> ApiCache.retrieveResponseSync(any(), eq(false)), times(1));
-        }
-    }
-
-    @Test
-    void spaceThatLetGoHandsOverToAnotherSpace() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            // Space A no longer maintains the version-independent IRI, so the query follows V1's
-            // supersedes chain to V2, which declares space B; B maintains it, its newest version is V3.
-            utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, SPACE_B));
-            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_A, NP_1)), eq(false)))
-                    .thenReturn(response(NP_2, "supersedes"));
-            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_B, NP_2)), eq(false)))
-                    .thenReturn(response(NP_3, "governed"));
-
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, SPACE_A));
-
-            assertEquals(new GovernedVersions.Resolution(NP_3, def(NP_3)), resolution);
-        }
-    }
-
-    @Test
-    void headOfTheSameUnmaintainedPairIsNotQueriedAgain() throws Exception {
+    void resolveLooksUpThroughTheCaches() throws Exception {
         try (MockedStatic<Utils> utils = mockStatic(Utils.class);
              MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
              MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
             utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, SPACE_A));
-            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_A, NP_1)), eq(false)))
-                    .thenReturn(response(NP_2, "supersedes"));
+            cache.when(() -> ApiCache.retrieveResponseSync(argThat(latestVersionQueryFor(NP_1)), eq(false)))
+                    .thenReturn(heads(NP_2));
+            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_A, NP_2)), eq(false)))
+                    .thenReturn(response(NP_3, "governed"));
 
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, SPACE_A));
+            GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, null));
 
-            assertEquals(new GovernedVersions.Resolution(NP_2, def(NP_2)), resolution);
-            cache.verify(() -> ApiCache.retrieveResponseSync(any(), eq(false)), times(1));
-        }
-    }
-
-    @Test
-    void headThatDropsGovernanceEndsResolution() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, null));
-            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_A, NP_1)), eq(false)))
-                    .thenReturn(response(NP_2, "supersedes"));
-
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(version(NP_1, SPACE_A));
-
-            assertEquals(NP_2, resolution.nanopubId());
-            api.verify(() -> QueryApiAccess.getLatestVersionId(anyString()), never());
-        }
-    }
-
-    @Test
-    void handOversThatLoopBackTerminate() throws Exception {
-        try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
-             MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            Nanopub v1 = version(NP_1, SPACE_A);
-            utils.when(() -> Utils.getAsNanopub(NP_1)).thenReturn(v1);
-            utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, SPACE_B));
-            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_A, NP_1)), eq(false)))
-                    .thenReturn(response(NP_2, "supersedes"));
-            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQueryFor(SPACE_B, NP_2)), eq(false)))
-                    .thenReturn(response(NP_1, "supersedes"));
-
-            GovernedVersions.Resolution resolution = GovernedVersions.resolve(v1);
-
-            assertEquals(NP_1, resolution.nanopubId());
+            assertEquals(new GovernedVersions.Resolution(NP_3, def(NP_3)), resolution);
             cache.verify(() -> ApiCache.retrieveResponseSync(any(), eq(false)), times(2));
+            api.verify(() -> QueryApiAccess.getLatestVersionId(anyString()), never());
         }
     }
 
@@ -291,24 +402,17 @@ class GovernedVersionsResolveTest {
     @Test
     void forgetResolutionClearsEveryLookupAlongAHandOver() throws Exception {
         try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
              MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
-            ApiResponse latest = new ApiResponse();
-            ApiResponseEntry entry = new ApiResponseEntry();
-            entry.add("latest", NP_2);
-            latest.getData().add(entry);
             utils.when(() -> Utils.getAsNanopub(NP_2)).thenReturn(version(NP_2, SPACE_A));
-            cache.when(() -> ApiCache.retrieveStaleResponse(argThat(latestVersionQueryFor(NP_1)))).thenReturn(latest);
+            cache.when(() -> ApiCache.retrieveStaleResponse(argThat(latestVersionQueryFor(NP_1)))).thenReturn(heads(NP_2));
             cache.when(() -> ApiCache.retrieveStaleResponse(argThat(governedQueryFor(SPACE_A, NP_2))))
                     .thenReturn(response(NP_3, "governed"));
 
             GovernedVersions.forgetResolution(version(NP_1, null));
 
-            api.verify(() -> QueryApiAccess.forgetLatestVersion(NP_1));
             cache.verify(() -> ApiCache.clearCache(argThat(latestVersionQueryFor(NP_1)), eq(0L)));
             cache.verify(() -> ApiCache.clearCache(argThat(governedQueryFor(SPACE_A, NP_2)), eq(0L)));
             cache.verify(() -> ApiCache.clearCache(any(QueryRef.class), anyLong()), times(2));
-            api.verify(() -> QueryApiAccess.getLatestVersionId(anyString()), never());
             cache.verify(() -> ApiCache.retrieveResponseSync(any(), eq(false)), never());
         }
     }
@@ -316,7 +420,6 @@ class GovernedVersionsResolveTest {
     @Test
     void forgetResolutionWithNothingCachedClearsTheFirstLookupOnly() throws Exception {
         try (MockedStatic<Utils> utils = mockStatic(Utils.class);
-             MockedStatic<QueryApiAccess> api = mockStatic(QueryApiAccess.class);
              MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
             GovernedVersions.forgetResolution(version(NP_1, SPACE_A));
 
