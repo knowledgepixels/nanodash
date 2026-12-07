@@ -2,12 +2,14 @@ package com.knowledgepixels.nanodash;
 
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatcher;
 import org.mockito.MockedStatic;
 import org.nanopub.MalformedNanopubException;
 import org.nanopub.Nanopub;
 import org.nanopub.NanopubImpl;
 import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.ApiResponseEntry;
+import org.nanopub.extra.services.QueryRef;
 
 import java.io.File;
 import java.io.IOException;
@@ -18,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -48,6 +51,23 @@ class PresetTest {
         entry.add("np", nanopubIri);
         response.getData().add(entry);
         return response;
+    }
+
+    private static ApiResponse supersedesResponse(String headNpId) {
+        ApiResponse response = new ApiResponse();
+        ApiResponseEntry entry = new ApiResponseEntry();
+        entry.add("latest", headNpId);
+        response.getData().add(entry);
+        return response;
+    }
+
+    private static ArgumentMatcher<QueryRef> supersedesQueryFor(String npId) {
+        String url = GovernedVersions.getSupersedesQueryRef(npId).getAsUrlString();
+        return ref -> ref != null && url.equals(ref.getAsUrlString());
+    }
+
+    private static ArgumentMatcher<QueryRef> governedQuery() {
+        return ref -> ref != null && QueryApiAccess.GET_LATEST_GOVERNED_VERSION.equals(ref.getQueryId());
     }
 
     @Test
@@ -90,12 +110,13 @@ class PresetTest {
              MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
             utils.when(() -> Utils.getAsNanopub(NP_UNGOVERNED_V1)).thenReturn(load("np-preset-ungoverned-v1.trig"));
             utils.when(() -> Utils.getAsNanopub(NP_UNGOVERNED_V2)).thenReturn(load("np-preset-ungoverned-v2.trig"));
-            api.when(() -> QueryApiAccess.getLatestVersionId(NP_UNGOVERNED_V1)).thenReturn(NP_UNGOVERNED_V2);
+            cache.when(() -> ApiCache.retrieveResponseSync(argThat(supersedesQueryFor(NP_UNGOVERNED_V1)), eq(false)))
+                    .thenReturn(supersedesResponse(NP_UNGOVERNED_V2));
 
             Preset resolved = Preset.get(PRESET_UNGOVERNED_V1);
 
             assertEquals(PRESET_UNGOVERNED_V2, resolved.getId());
-            cache.verify(() -> ApiCache.retrieveResponseSync(any(), eq(false)), never());
+            cache.verify(() -> ApiCache.retrieveResponseSync(argThat(governedQuery()), eq(false)), never());
         }
     }
 
@@ -112,9 +133,10 @@ class PresetTest {
             utils.when(() -> Utils.getAsNanopub(NP_UNGOVERNED_V1)).thenReturn(load("np-preset-ungoverned-v1.trig"));
             utils.when(() -> Utils.getAsNanopub(NP_GOVERNED_V1)).thenReturn(load("np-preset-governed-v1.trig"));
             utils.when(() -> Utils.getAsNanopub(NP_GOVERNED_V2)).thenReturn(load("np-preset-governed-v2.trig"));
-            api.when(() -> QueryApiAccess.getLatestVersionId(NP_UNGOVERNED_V1)).thenReturn(NP_GOVERNED_V1);
-            cache.when(() -> ApiCache.retrieveResponseSync(any(), eq(false)))
+            cache.when(() -> ApiCache.retrieveResponseSync(argThat(governedQuery()), eq(false)))
                     .thenReturn(governedResponse(PRESET_GOVERNED_V2, NP_GOVERNED_V2));
+            cache.when(() -> ApiCache.retrieveResponseSync(argThat(supersedesQueryFor(NP_UNGOVERNED_V1)), eq(false)))
+                    .thenReturn(supersedesResponse(NP_GOVERNED_V1));
 
             Preset resolved = Preset.get(PRESET_UNGOVERNED_V1);
 

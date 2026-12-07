@@ -349,10 +349,12 @@ public class View implements Serializable {
      * Marks the version lookups behind a view id as outdated, so that the next
      * resolution asks the API instead of answering from what it holds: every
      * lookup the resolution goes through, i.e. the governed-version query for a
-     * view that floats within its space, the supersedes-chain lookup (its memo
-     * and its cached response both) for one that does not, and the governed-version
-     * query of each version it was handed over to on the way (see
-     * {@link GovernedVersions#resolve(Nanopub)}).
+     * view that floats within its space, the supersedes-chain lookup for one that
+     * does not, and the governed-version query of each version it was handed over
+     * to on the way (see {@link GovernedVersions#resolve(Nanopub)}). For a view that
+     * cannot be loaded, the supersedes-chain lookup is answered by
+     * {@link QueryApiAccess#getLatestVersionId(String)}, so its memo is forgotten
+     * along with the cached response.
      */
     private static void forgetLatestVersionLookup(String viewId) {
         String npId = toNanopubId(viewId);

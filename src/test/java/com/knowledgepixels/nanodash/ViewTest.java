@@ -3,10 +3,14 @@ package com.knowledgepixels.nanodash;
 import org.apache.commons.lang3.tuple.Pair;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatcher;
 import org.mockito.MockedStatic;
 import org.nanopub.MalformedNanopubException;
 import org.nanopub.Nanopub;
 import org.nanopub.NanopubImpl;
+import org.nanopub.extra.services.ApiResponse;
+import org.nanopub.extra.services.ApiResponseEntry;
+import org.nanopub.extra.services.QueryRef;
 
 import java.io.File;
 import java.io.IOException;
@@ -17,6 +21,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 
 class ViewTest {
@@ -32,6 +38,19 @@ class ViewTest {
 
     private static Nanopub load(String fileName) throws MalformedNanopubException, IOException {
         return new NanopubImpl(new File("src/test/resources/" + fileName), RDFFormat.TRIG);
+    }
+
+    private static ApiResponse supersedesResponse(String headNpId) {
+        ApiResponse response = new ApiResponse();
+        ApiResponseEntry entry = new ApiResponseEntry();
+        entry.add("latest", headNpId);
+        response.getData().add(entry);
+        return response;
+    }
+
+    private static ArgumentMatcher<QueryRef> supersedesQueryFor(String npId) {
+        String url = GovernedVersions.getSupersedesQueryRef(npId).getAsUrlString();
+        return ref -> ref != null && url.equals(ref.getAsUrlString());
     }
 
     @Test
@@ -129,7 +148,8 @@ class ViewTest {
              MockedStatic<ApiCache> cache = mockStatic(ApiCache.class)) {
             utils.when(() -> Utils.getAsNanopub(NP_V1)).thenReturn(v1);
             utils.when(() -> Utils.getAsNanopub(NP_V2)).thenReturn(v2);
-            api.when(() -> QueryApiAccess.getLatestVersionId(NP_V1)).thenReturn(NP_V2);
+            cache.when(() -> ApiCache.retrieveResponseSync(argThat(supersedesQueryFor(NP_V1)), eq(false)))
+                    .thenReturn(supersedesResponse(NP_V2));
 
             View shown = View.get(VIEW_V1, false);
             assertEquals("First version", shown.getTitle());
@@ -158,7 +178,8 @@ class ViewTest {
             utils.when(() -> Utils.getAsNanopub(NP_V0)).thenReturn(v0);
             utils.when(() -> Utils.getAsNanopub(NP_V1)).thenReturn(v1);
             utils.when(() -> Utils.getAsNanopub(NP_V2)).thenReturn(v2);
-            api.when(() -> QueryApiAccess.getLatestVersionId(NP_V1)).thenReturn(NP_V2);
+            cache.when(() -> ApiCache.retrieveResponseSync(argThat(supersedesQueryFor(NP_V1)), eq(false)))
+                    .thenReturn(supersedesResponse(NP_V2));
 
             // The hard-coded id V0 was resolved to V1 a moment ago and memoized as such.
             Map<String, Pair<Long, View>> memo = new HashMap<>();
