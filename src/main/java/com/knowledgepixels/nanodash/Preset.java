@@ -8,6 +8,7 @@ import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.nanopub.Nanopub;
 import org.nanopub.NanopubUtils;
+import org.nanopub.extra.services.GovernedVersions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,7 +42,7 @@ public class Preset implements Serializable {
      * Get a Preset by its ID, resolving to the latest version of the preset. A version that
      * declares {@code gen:governedBy} resolves within its
      * {@code (version-independent IRI, space)} pair via
-     * {@link GovernedVersions}; one that doesn't follows its supersedes chain, and on into a
+     * {@link CachedGovernedVersions}; one that doesn't follows its supersedes chain, and on into a
      * space's versions if the chain ends at a version handing the preset over to that space.
      *
      * @param id the ID of the Preset
@@ -81,7 +82,7 @@ public class Preset implements Serializable {
      * {@code (version-independent IRI, space)} pair if it declares {@code gen:governedBy} and
      * the space maintains that IRI, along its own
      * supersedes chain otherwise, and on into a space's versions where that chain ends at a
-     * version handing the preset over to it (see {@link GovernedVersions#resolve(Nanopub)}).
+     * version handing the preset over to it (see {@link CachedGovernedVersions#resolve(Nanopub)}).
      * The pin is the floor.
      *
      * @param id     the preset id
@@ -93,7 +94,7 @@ public class Preset implements Serializable {
     private static Preset resolveLatestVersion(String id, String npId, Preset pinned) {
         try {
             GovernedVersions.Resolution resolution = (pinned != null && pinned.getNanopub() != null)
-                    ? GovernedVersions.resolve(pinned.getNanopub())
+                    ? CachedGovernedVersions.resolve(pinned.getNanopub())
                     : new GovernedVersions.Resolution(QueryApiAccess.getLatestVersionId(npId), null);
             if (resolution.staysAt(npId)) {
                 return null;

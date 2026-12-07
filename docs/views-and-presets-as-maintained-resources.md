@@ -105,7 +105,8 @@ own chain: its key supersedes an ungoverned version with one declaring `gen:gove
 Wherever a supersedes step lands on such a version — the head of an ungoverned pin's chain,
 or the head the governed-version query falls back to — and that version declares a pair other
 than the one just resolved, resolution carries on within that version's pair, which takes
-effect only once the receiving space maintains the kind (`GovernedVersions.resolve`). Each
+effect only once the receiving space maintains the kind (`GovernedVersions.resolve` of
+nanopub-java, which Nanodash calls through `CachedGovernedVersions`). Each
 hand-over is signed off by whoever controlled the definition at that point, i.e. the key
 that published the version, and accepted by the receiving space's admin through the
 maintained-resource declaration. This is not inferring governance from the kind: an unrelated
