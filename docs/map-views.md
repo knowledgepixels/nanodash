@@ -25,9 +25,12 @@ sub:viewVersion a gen:ResourceView, gen:MapView ;
 ```
 
 Display/preset attachment, structural position, display width, governed versions and
-view-level actions all work as for the other display types. Older Nanodash instances
-without map-view support skip the view silently (unknown display type), so a map view can
-be published before every instance that will show it has been upgraded.
+view-level actions all work as for the other display types.
+
+A Nanodash instance without map-view support does not skip a map view: it shows a red
+"Unsupported view type" line where the map would be. So publish the *display* of a map view
+only once the instances that show that page have been upgraded; the view and its query can
+be published earlier, since a view without a display appears nowhere.
 
 ## Query contract
 
