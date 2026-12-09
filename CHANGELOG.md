@@ -1,3 +1,30 @@
+## [5.26.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.25.1...nanodash-5.26.0) (2026-12-09)
+
+### Features
+
+* **views:** show a view's result as pins on a map ([45d5b3c](https://github.com/knowledgepixels/nanodash/commit/45d5b3c047b3c78e555f6c73a91d6c47d0468fc4)), closes [#971](https://github.com/knowledgepixels/nanodash/issues/971)
+
+### Bug Fixes
+
+* **parts:** head a part page with its English label, not the first one stated ([066e599](https://github.com/knowledgepixels/nanodash/commit/066e59938f41221dfb8295554971fcfa05795d6c))
+
+### Documentation
+
+* **views:** an instance without map views shows an error line, it does not skip them ([b1b409e](https://github.com/knowledgepixels/nanodash/commit/b1b409e260dec3ad7061e3235645bab314b49e62)), closes [#971](https://github.com/knowledgepixels/nanodash/issues/971)
+
+### Build and continuous integration
+
+* **deps:** update actions/setup-node action to v7.2.0 ([4418d42](https://github.com/knowledgepixels/nanodash/commit/4418d421e091fc46ad6bbe5b54b8a35535d98d99))
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([aa4170c](https://github.com/knowledgepixels/nanodash/commit/aa4170c7661cd33bf2ed60d8c55707f359c7f393))
+
+### Refactoring
+
+* **versions:** separate the version resolution rule from its lookups ([4fbb26a](https://github.com/knowledgepixels/nanodash/commit/4fbb26a329b5142493a47804165a36709a8cd034)), closes [#968](https://github.com/knowledgepixels/nanodash/issues/968)
+* **versions:** use the version resolution rule of nanopub-java ([27f26d0](https://github.com/knowledgepixels/nanodash/commit/27f26d031167f7a4368230d69332f653c1320610)), closes [#968](https://github.com/knowledgepixels/nanodash/issues/968)
+
 ## [5.25.1](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.25.0...nanodash-5.25.1) (2026-12-03)
 
 ### Bug Fixes
