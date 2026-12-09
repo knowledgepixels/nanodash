@@ -168,6 +168,11 @@ public final class DocumentModelBuilder {
                 // edges it draws are rows like any other, so the export lists them. Better
                 // than a note saying nothing could be shown.
                 return new Section(heading, sectionDescription(vd), List.of(buildTable(view, response)));
+            } else if (KPXL_TERMS.MAP_VIEW.equals(viewType)) {
+                // A map drawn in the browser on tiles from elsewhere cannot travel into a
+                // document either, and for the same reason the rows can: each is a thing
+                // and where it is, which a table says well enough.
+                return new Section(heading, sectionDescription(vd), List.of(buildTable(view, response)));
             } else {
                 return new Section(heading, sectionDescription(vd), List.of(Paragraph.of("(view type not supported in document export)")));
             }

@@ -83,6 +83,13 @@ public class QueryResultComponentFactory {
                     .id(id)
                     .refRoot(refRoot)
                     .build();
+        } else if (viewType.equals(KPXL_TERMS.MAP_VIEW)) {
+            return QueryResultMapBuilder.create(markupId, queryRef, viewDisplay)
+                    .pageResource(resourceWithProfile)
+                    .contextId(contextId)
+                    .id(id)
+                    .refRoot(refRoot)
+                    .build();
         } else if (viewType.equals(KPXL_TERMS.THREAD_VIEW)) {
             return QueryResultThreadBuilder.create(markupId, queryRef, viewDisplay)
                     .resourceWithProfile(resourceWithProfile)

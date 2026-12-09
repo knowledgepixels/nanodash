@@ -92,6 +92,29 @@ class PrivacyPageTest {
         tester.assertVisible("analytics");
     }
 
+    // Map views send the reader's browser to the tile server, so the page names it —
+    // whichever one the instance uses — and stays silent where none is contacted.
+    @Test
+    void namesTheMapTileServerUnlessNoneIsUsed() {
+        tester.startPage(PrivacyPage.class);
+        tester.assertVisible("map-tiles");
+        assertTrue(renderedPage().contains("tile.openstreetmap.org"));
+
+        envVars.set("NANODASH_MAP_TILE_URL", "https://{s}.tiles.example.org/{z}/{x}/{y}.png");
+        tester.startPage(PrivacyPage.class);
+        tester.assertVisible("map-tiles");
+        assertTrue(renderedPage().contains(">tiles.example.org<"));
+
+        envVars.set("NANODASH_MAP_TILE_URL", "none");
+        tester.startPage(PrivacyPage.class);
+        tester.assertInvisible("map-tiles");
+
+        // Tiles the instance serves itself involve nobody else.
+        envVars.set("NANODASH_MAP_TILE_URL", "/tiles/{z}/{x}/{y}.png");
+        tester.startPage(PrivacyPage.class);
+        tester.assertInvisible("map-tiles");
+    }
+
     // A privacy notice has to be reachable from wherever the visitor is, so the link is in
     // the footer of every page rather than on the home page alone.
     @Test

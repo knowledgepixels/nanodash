@@ -3713,6 +3713,146 @@ button.svg-zoom-toggle:hover {
   color: #888;
 }
 
+/* Map views (gen:MapView, issue #971). Like a network's canvas, the map has no content
+   to be sized by and needs a height of its own; draggable at the bottom edge. */
+.map-view-content {
+  height: 420px;
+  min-height: 160px;
+  position: relative;
+  margin-top: 8px;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  /* What shows where there are no tiles: before they load, and on an instance that
+     loads none. */
+  background-color: #eef1f3;
+  resize: vertical;
+  overflow: hidden;
+  /* Leaflet stacks its layers and controls at z-indexes up to 1000. Kept inside this
+     box, so that the page's own menus and overlays still open above a map. */
+  isolation: isolate;
+  z-index: 0;
+}
+
+.col-6 .map-view-content,
+.col-5 .map-view-content,
+.col-4 .map-view-content,
+.col-3 .map-view-content,
+.col-2 .map-view-content,
+.col-1 .map-view-content {
+  height: 320px;
+}
+
+/* The page's font rather than the one Leaflet's stylesheet brings. Two classes, so that
+   it wins over that stylesheet whichever of the two is loaded later. */
+.map-view-content.leaflet-container {
+  font-family: Inter, Verdana, Helvetica, sans-serif, "Noto Emoji";
+  font-size: 10pt;
+}
+
+/* Images inside a view get breathing room from a rule that outweighs Leaflet's own reset.
+   A map's tiles are images too, and padded ones leave a grid of gaps between them. */
+.map-view-content.leaflet-container img:not(.user-icon):not(.bot-icon) {
+  padding: 0;
+}
+
+.map-view-content.leaflet-container a {
+  color: #0b73da;
+}
+
+.map-view-content.leaflet-container a:hover {
+  color: #6eb2f7;
+}
+
+/* Above the map's own layers, which the stacking context above keeps below 1000. */
+.map-view-content > .refresh-spinner.standalone {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: -11px 0 0 -11px;
+  z-index: 1001;
+}
+
+/* Leaflet gives a marker's icon element its position and size; the dot inside is ours. */
+.map-view-pin-icon {
+  background: none;
+  border: none;
+}
+
+.map-view-pin {
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 1px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.map-view-pin-icon:hover .map-view-pin,
+.map-view-pin-icon:focus .map-view-pin {
+  box-shadow: 0 0 0 2px #333, 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* Several pins gathered into one, with their number. One neutral colour on purpose: the
+   pins' colours are a legend, and a bubble holds pins of any of them. */
+.map-view-cluster {
+  border-radius: 50%;
+  background-color: rgba(60, 72, 88, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  box-sizing: border-box;
+  color: #fff;
+  font-size: 9pt;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-view-popup-title {
+  font-weight: 600;
+  word-break: break-word;
+}
+
+/* Set as text by map.js, so the line breaks need declaring here. */
+.map-view-popup-desc {
+  margin-top: 4px;
+  white-space: pre-line;
+  word-break: break-word;
+  color: #333;
+}
+
+.map-view-popup-source {
+  margin-top: 6px;
+  font-size: 8.5pt;
+}
+
+.map-view-legend {
+  margin: 4px 0 0 0;
+  font-size: 9pt;
+  color: #666;
+}
+
+.map-view-legend-entry {
+  margin-right: 12px;
+  white-space: nowrap;
+}
+
+.map-view-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: baseline;
+}
+
+.map-view-note {
+  margin: 4px 0 0 0;
+  font-size: 9pt;
+  color: #888;
+}
+
 .paragraph-header span.buttons {
   float: none;
   margin: 0;

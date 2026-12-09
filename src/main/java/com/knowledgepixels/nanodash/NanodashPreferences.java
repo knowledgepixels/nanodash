@@ -104,6 +104,8 @@ public class NanodashPreferences implements Serializable {
     private String umamiWebsiteId;
     private String privacyOperator;
     private String privacyUrl;
+    private String mapTileUrl;
+    private String mapTileAttribution;
     private String homeResource = "https://w3id.org/spaces/knowledgepixels/nanodash/r/home";
     private boolean claudeChatEnabled = false;
     private String claudeChatBinary = "claude";
@@ -391,6 +393,68 @@ public class NanodashPreferences implements Serializable {
      */
     public void setPrivacyOperator(String privacyOperator) {
         this.privacyOperator = privacyOperator;
+    }
+
+    /**
+     * The tiles map views are drawn on when the instance configures none: the public
+     * tile server of the OpenStreetMap project.
+     */
+    public static final String DEFAULT_MAP_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+    /**
+     * The credit line that goes with {@link #DEFAULT_MAP_TILE_URL}, as its licence asks.
+     */
+    public static final String DEFAULT_MAP_TILE_ATTRIBUTION =
+            "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors";
+
+    /**
+     * Where the background tiles of map views (issue #971) are loaded from: a URL template
+     * with {@code {z}}, {@code {x}} and {@code {y}} placeholders. A visitor's browser
+     * fetches the tiles from there directly, so this names a third party the privacy page
+     * has to mention. Unset, it is {@link #DEFAULT_MAP_TILE_URL}; set to {@code none}, map
+     * views draw their pins on a plain background and nothing is loaded from elsewhere.
+     *
+     * @return the tile URL template, or null if map views are to load no tiles
+     */
+    public String getMapTileUrl() {
+        String s = System.getenv("NANODASH_MAP_TILE_URL");
+        if (s == null || s.isBlank()) s = mapTileUrl;
+        if (s == null || s.isBlank()) return DEFAULT_MAP_TILE_URL;
+        if ("none".equalsIgnoreCase(s.trim())) return null;
+        return s.trim();
+    }
+
+    /**
+     * Set where the background tiles of map views are loaded from.
+     *
+     * @param mapTileUrl the tile URL template, {@code none} for no tiles, or null for the default
+     */
+    public void setMapTileUrl(String mapTileUrl) {
+        this.mapTileUrl = mapTileUrl;
+    }
+
+    /**
+     * The credit line shown in the corner of a map, as the tile provider asks for it. It
+     * is the operator's own HTML and is put on the page as such. The default one belongs
+     * to the default tiles only: an instance that configures tiles of its own and no
+     * credit line gets none, rather than one crediting the wrong provider.
+     *
+     * @return the attribution as HTML, or null for none
+     */
+    public String getMapTileAttribution() {
+        String s = System.getenv("NANODASH_MAP_TILE_ATTRIBUTION");
+        if (s == null || s.isBlank()) s = mapTileAttribution;
+        if (s != null && !s.isBlank()) return s.trim();
+        return DEFAULT_MAP_TILE_URL.equals(getMapTileUrl()) ? DEFAULT_MAP_TILE_ATTRIBUTION : null;
+    }
+
+    /**
+     * Set the credit line shown in the corner of a map.
+     *
+     * @param mapTileAttribution the attribution as HTML
+     */
+    public void setMapTileAttribution(String mapTileAttribution) {
+        this.mapTileAttribution = mapTileAttribution;
     }
 
     /**

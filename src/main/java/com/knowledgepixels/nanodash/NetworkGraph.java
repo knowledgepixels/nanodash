@@ -41,7 +41,7 @@ public class NetworkGraph {
      * so a given query keeps its colouring from one page load to the next. Chosen to stay
      * apart for the common forms of colour blindness and to sit calmly on the page.
      */
-    private static final String[] PALETTE = {
+    static final String[] PALETTE = {
             "#4878a8", "#d08a3e", "#5a9e6f", "#b4556b",
             "#7a6aa8", "#4f9aa8", "#8a6a4f", "#9a9a3e",
     };
@@ -50,7 +50,7 @@ public class NetworkGraph {
      * The colour of a node whose row declares no type, and of every node when the query
      * has no type columns at all.
      */
-    private static final String UNTYPED_COLOR = "#8c8c8c";
+    static final String UNTYPED_COLOR = "#8c8c8c";
 
     /**
      * Past this many nodes, full captions crowd each other out in the middle of the

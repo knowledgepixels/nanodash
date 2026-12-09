@@ -7,6 +7,9 @@ import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /**
  * Tells visitors what happens to their personal data on this instance.
  * <p>
@@ -57,6 +60,30 @@ public class PrivacyPage extends NanodashPage {
         String umamiId = prefs.getUmamiWebsiteId();
         boolean analytics = umamiUrl != null && !umamiUrl.isBlank() && umamiId != null && !umamiId.isBlank();
         add(new WebMarkupContainer("analytics").setVisible(analytics));
+
+        // Map views are the one place where a reader's browser is sent to a third party
+        // without them asking for it, so the page names that party — and says nothing
+        // where the instance loads no tiles, or serves them itself.
+        String tileHost = tileHost(prefs.getMapTileUrl());
+        WebMarkupContainer mapTiles = new WebMarkupContainer("map-tiles");
+        mapTiles.add(new Label("map-tile-host", tileHost));
+        add(mapTiles.setVisible(tileHost != null));
+    }
+
+    private static final Pattern TILE_HOST = Pattern.compile("^https?://(?:\\{s\\}\\.)?([^/:{}]+)");
+
+    /**
+     * The server a tile URL template points at, as a reader would recognise it: the host
+     * name, without the subdomain placeholder some tile servers are addressed through.
+     *
+     * @param tileUrl the tile URL template, or null if no tiles are loaded
+     * @return the host name, or null if there is none to name: no tiles, or a template
+     * relative to this site
+     */
+    static String tileHost(String tileUrl) {
+        if (tileUrl == null) return null;
+        Matcher m = TILE_HOST.matcher(tileUrl.trim());
+        return m.find() ? m.group(1) : null;
     }
 
 }

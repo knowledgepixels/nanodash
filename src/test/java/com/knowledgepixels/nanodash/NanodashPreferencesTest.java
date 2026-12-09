@@ -490,4 +490,49 @@ class NanodashPreferencesTest {
         assertFalse(preferences.isDataRefreshEnabled());
     }
 
+    // Map views work out of the box, on OpenStreetMap's tiles and with the credit its
+    // licence asks for.
+    @Test
+    void mapTilesDefaultToOpenStreetMap() {
+        NanodashPreferences preferences = new NanodashPreferences();
+        assertEquals(NanodashPreferences.DEFAULT_MAP_TILE_URL, preferences.getMapTileUrl());
+        assertEquals(NanodashPreferences.DEFAULT_MAP_TILE_ATTRIBUTION, preferences.getMapTileAttribution());
+    }
+
+    @Test
+    void mapTilesCanBeSwitchedOff() {
+        NanodashPreferences preferences = new NanodashPreferences();
+        envVars.set("NANODASH_MAP_TILE_URL", "none");
+        assertNull(preferences.getMapTileUrl());
+        // No tiles, nobody to credit.
+        assertNull(preferences.getMapTileAttribution());
+
+        envVars.set("NANODASH_MAP_TILE_URL", "");
+        preferences.setMapTileUrl("None");
+        assertNull(preferences.getMapTileUrl());
+    }
+
+    // The default credit line belongs to the default tiles. An instance drawing on somebody
+    // else's must not be made to credit OpenStreetMap for them.
+    @Test
+    void ownMapTilesDoNotInheritTheDefaultAttribution() {
+        NanodashPreferences preferences = new NanodashPreferences();
+        envVars.set("NANODASH_MAP_TILE_URL", "https://tiles.example.org/{z}/{x}/{y}.png");
+        assertEquals("https://tiles.example.org/{z}/{x}/{y}.png", preferences.getMapTileUrl());
+        assertNull(preferences.getMapTileAttribution());
+
+        envVars.set("NANODASH_MAP_TILE_ATTRIBUTION", "Tiles by Example");
+        assertEquals("Tiles by Example", preferences.getMapTileAttribution());
+    }
+
+    // The environment wins over the preferences file, as for every other setting.
+    @Test
+    void mapTileUrlFromEnvironmentOverridesTheFile() {
+        NanodashPreferences preferences = new NanodashPreferences();
+        preferences.setMapTileUrl("https://file.example.org/{z}/{x}/{y}.png");
+        assertEquals("https://file.example.org/{z}/{x}/{y}.png", preferences.getMapTileUrl());
+        envVars.set("NANODASH_MAP_TILE_URL", "https://env.example.org/{z}/{x}/{y}.png");
+        assertEquals("https://env.example.org/{z}/{x}/{y}.png", preferences.getMapTileUrl());
+    }
+
 }
