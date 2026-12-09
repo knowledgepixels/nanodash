@@ -67,6 +67,26 @@ instead, which leaves the built-in page unused:
 
 Or in `~/.nanopub/nanodash-preferences.yml`: `privacyOperator`, `privacyUrl`.
 
+### Map tiles
+
+[Map views](docs/map-views.md) draw their pins on background tiles that each visitor's
+browser loads directly from a tile server — by default OpenStreetMap's public one, which
+the privacy page then names. To use another tile provider, or tiles served by the instance
+itself, set the URL template and the credit line the provider asks for:
+
+```yaml
+services:
+  nanodash:
+    environment:
+      - NANODASH_MAP_TILE_URL=https://tiles.example.org/{z}/{x}/{y}.png
+      - NANODASH_MAP_TILE_ATTRIBUTION=&copy; <a href="https://example.org/">Example Maps</a>
+```
+
+Set `NANODASH_MAP_TILE_URL=none` to load no tiles at all; map views then show their pins
+on a plain background and no third party is contacted.
+
+Or in `~/.nanopub/nanodash-preferences.yml`: `mapTileUrl`, `mapTileAttribution`.
+
 ### Site mode
 
 An instance can present itself as the website of one space rather than as Nanodash: the

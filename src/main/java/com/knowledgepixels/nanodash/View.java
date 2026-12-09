@@ -53,6 +53,7 @@ public class View implements Serializable {
             KPXL_TERMS.ITEM_LIST_VIEW,
             KPXL_TERMS.SVG_VIEW,
             KPXL_TERMS.NETWORK_VIEW,
+            KPXL_TERMS.MAP_VIEW,
             KPXL_TERMS.THREAD_VIEW,
             KPXL_TERMS.HEADER_VIEW
     );

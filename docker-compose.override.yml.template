@@ -15,6 +15,10 @@ services:
       # to point the footer at a privacy policy of your own.
       #- NANODASH_PRIVACY_OPERATOR=Your Organisation, Some Street 1, 1234 Town, Country - you@example.org
       #- NANODASH_PRIVACY_URL=https://example.org/privacy
+      # Where map views load their background tiles from; visitors' browsers fetch them
+      # directly. Default: OpenStreetMap's public tile server. Set to 'none' to load none.
+      #- NANODASH_MAP_TILE_URL=https://tiles.example.org/{z}/{x}/{y}.png
+      #- NANODASH_MAP_TILE_ATTRIBUTION=&copy; <a href="https://example.org/">Example Maps</a>
       # The maintained resource whose view displays are shown on the home page.
       # Default: https://w3id.org/spaces/knowledgepixels/nanodash/r/home
       #- NANODASH_HOME_RESOURCE=https://w3id.org/spaces/your/resource/r/home

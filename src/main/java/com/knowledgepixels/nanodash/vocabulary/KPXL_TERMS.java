@@ -53,6 +53,22 @@ public class KPXL_TERMS {
      */
     public static final IRI NETWORK_VIEW = VocabUtils.createIRI(NAMESPACE, "NetworkView");
 
+    /**
+     * A view that shows its query result as pins on a geographical map (issue #971).
+     * The query returns one row per thing to show: {@code feature} holds its IRI, with
+     * the usual {@code _label} companion as its name, {@code lat} and {@code lon} its
+     * position in decimal degrees (WGS84), an optional {@code feature_desc} more to say
+     * about it, an optional {@code feature_type} (with {@code feature_type_label})
+     * grouping the pins by colour, and an optional {@code np} the nanopublication the
+     * position was read from. A pin opens a box naming the feature and linking to its
+     * page; pins too close to tell apart are gathered into one until zoomed in on. The
+     * map is drawn in the browser, on background tiles loaded from the tile server the
+     * instance is configured with.
+     *
+     * @see com.knowledgepixels.nanodash.MapFeatures
+     */
+    public static final IRI MAP_VIEW = VocabUtils.createIRI(NAMESPACE, "MapView");
+
     public static final IRI THREAD_VIEW = VocabUtils.createIRI(NAMESPACE, "ThreadView");
 
     /**
