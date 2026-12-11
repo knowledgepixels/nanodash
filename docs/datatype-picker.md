@@ -1,7 +1,7 @@
 # Datatype picker for literal placeholders
 
-**Status:** ✅ Implemented. Needs nanopub-java with
-[Nanopublication/nanopub-java#270](https://github.com/Nanopublication/nanopub-java/pull/270).
+**Status:** ✅ Implemented. Needs nanopub-java 1.104.0 or later
+([Nanopublication/nanopub-java#270](https://github.com/Nanopublication/nanopub-java/pull/270)).
 
 ## What it is for
 
