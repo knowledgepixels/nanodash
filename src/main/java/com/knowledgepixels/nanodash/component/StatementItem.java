@@ -491,8 +491,8 @@ public class StatementItem extends Panel {
             String thisSuffix = getRepeatSuffix();
             for (IRI iriBase : iriSet) {
                 // Shift the value model and any derived model (e.g. the language-tag
-                // model of a language-tag-selectable literal placeholder) alike.
-                for (String derived : new String[]{"", TemplateContext.LANGUAGE_SUFFIX}) {
+                // or datatype model of a literal placeholder) alike.
+                for (String derived : new String[]{"", TemplateContext.LANGUAGE_SUFFIX, TemplateContext.DATATYPE_SUFFIX}) {
                     IRI thisIri = vf.createIRI(iriBase + thisSuffix + derived);
                     if (context.getComponentModels().containsKey(thisIri)) {
                         IModel swapModel1 = (IModel) context.getComponentModels().get(thisIri);
@@ -569,14 +569,14 @@ public class StatementItem extends Panel {
 
         /**
          * The models of the placeholders this repetition fills on its own, including the
-         * language-tag model a literal placeholder may have next to its value.
+         * language-tag or datatype model a literal placeholder may have next to its value.
          *
          * @return the models
          */
         private List<IModel<?>> getOwnModels() {
             List<IModel<?>> models = new ArrayList<>();
             for (IRI own : getOwnPlaceholderIris()) {
-                for (String derived : new String[]{"", TemplateContext.LANGUAGE_SUFFIX}) {
+                for (String derived : new String[]{"", TemplateContext.LANGUAGE_SUFFIX, TemplateContext.DATATYPE_SUFFIX}) {
                     IModel<?> model = (IModel<?>) context.getComponentModels().get(vf.createIRI(own + derived));
                     if (model != null) models.add(model);
                 }

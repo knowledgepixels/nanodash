@@ -152,6 +152,9 @@ public class SourceFill {
             if (value.languageTag() != null) {
                 context.setSourceValue(name + TemplateContext.LANGUAGE_SUFFIX, value.languageTag());
             }
+            if (value.datatype() != null) {
+                context.setSourceValue(name + TemplateContext.DATATYPE_SUFFIX, value.datatype());
+            }
         }
         for (Map.Entry<IRI, Value> e : match.getContext().getBindings().entrySet()) {
             IRI key = e.getKey();
