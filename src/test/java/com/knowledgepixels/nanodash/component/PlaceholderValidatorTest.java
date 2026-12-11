@@ -129,9 +129,9 @@ class PlaceholderValidatorTest {
 
     @Test
     void aPatternIsCheckedOnWhatFollowsThePrefix() {
-        assertEquals(List.of("Value '11.1234/abc' of 'paper' doesn't match the pattern '10\\.[0-9]+/\\S+'"),
+        assertEquals(List.of("'paper' is not in the expected format. It has to match the pattern: 10\\.[0-9]+/\\S+"),
                 problems(PAPER, "11.1234/abc"));
-        assertEquals(List.of("Value '11.1234/abc' of 'paper' doesn't match the pattern '10\\.[0-9]+/\\S+'"),
+        assertEquals(List.of("'paper' is not in the expected format. It has to match the pattern: 10\\.[0-9]+/\\S+"),
                 problems(PAPER, "https://doi.org/11.1234/abc"), "the IRI in full is taken by what follows the prefix");
     }
 
@@ -150,7 +150,7 @@ class PlaceholderValidatorTest {
 
     @Test
     void aLiteralIsCheckedForItsPatternAndDatatype() {
-        assertEquals(List.of("Value 'alice' of 'name' doesn't match the pattern '[A-Z].*'"), problems(NAME, "alice"));
+        assertEquals(List.of("'name' is not in the expected format. It has to match the pattern: [A-Z].*"), problems(NAME, "alice"));
         assertEquals(List.of("Value 'abc' of 'count' is not a valid xsd:int"), problems(COUNT, "abc"));
     }
 

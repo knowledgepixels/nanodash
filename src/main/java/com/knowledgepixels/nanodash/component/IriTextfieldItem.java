@@ -129,7 +129,13 @@ public class IriTextfieldItem extends AbstractContextComponent {
         textfield.add(new OnChangeAjaxBehavior() {
 
             @Override
+            protected void onError(AjaxRequestTarget target, RuntimeException e) {
+                InvalidityHighlighting.refreshAfterError(target, textfield);
+            }
+
+            @Override
             protected void onUpdate(AjaxRequestTarget target) {
+                InvalidityHighlighting.refresh(target, textfield);
                 for (Component c : context.getComponents()) {
                     if (c == textfield) continue;
                     if (c.getDefaultModel() == textfield.getModel()) {
@@ -144,6 +150,8 @@ public class IriTextfieldItem extends AbstractContextComponent {
             textfield.add(AttributeAppender.append("class", "introduced"));
         }
         add(textfield);
+        // The whole label, where the placeholder text has only what comes before a " - ".
+        add(new FieldHint("hint", textfield, template.getLabel(iri)));
         add(newUriTakenNote());
         if (template.isNewUriPlaceholder(iri)) {
             textfield.add(new NewUriCheckBehavior());
