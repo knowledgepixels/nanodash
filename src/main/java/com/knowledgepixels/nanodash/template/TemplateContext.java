@@ -20,6 +20,7 @@ import org.nanopub.templates.BindingContext;
 import org.nanopub.templates.PlaceholderMatcher;
 import org.nanopub.templates.RawValue;
 import org.nanopub.templates.Template;
+import org.nanopub.templates.TemplateValues;
 import org.nanopub.templates.Violation;
 import org.nanopub.vocabulary.NTEMPLATE;
 
@@ -476,6 +477,24 @@ public class TemplateContext implements Serializable {
     }
 
     /**
+     * Suffix under which the datatype model of a literal placeholder that lists several
+     * datatypes is keyed in the component models (appended after any repetition suffix). It is
+     * also the suffix of the parameter that gives the datatype ({@link TemplateValues#DATATYPE_SUFFIX}).
+     */
+    public static final String DATATYPE_SUFFIX = TemplateValues.DATATYPE_SUFFIX;
+
+    /**
+     * Returns the component-model key for the datatype of the given literal placeholder IRI,
+     * which must already carry its repetition suffix if any.
+     *
+     * @param iri the (repetition-suffixed) literal placeholder IRI
+     * @return the derived key for the datatype model
+     */
+    public static IRI getDatatypeModelKey(IRI iri) {
+        return vf.createIRI(iri.stringValue() + DATATYPE_SUFFIX);
+    }
+
+    /**
      * Suffix under which the escaped spelling that an auto-escape placeholder's value was
      * filled from is keyed in the component models (appended after any repetition suffix).
      */
@@ -727,6 +746,21 @@ public class TemplateContext implements Serializable {
      * @return the raw value
      */
     public RawValue toRawValue(IRI placeholder, String text, String languageTag) {
+        return toRawValue(placeholder, text, languageTag, null);
+    }
+
+    /**
+     * Turns the text of a field into the raw value the library makes the value from, as
+     * {@link #toRawValue(IRI, String, String)} does, with the datatype chosen for a literal
+     * whose placeholder lists several.
+     *
+     * @param placeholder the placeholder, with a {@code __N} suffix in a repetition
+     * @param text        the text of the field
+     * @param languageTag the language chosen for it, or null
+     * @param datatype    the datatype chosen for it, as an IRI, or null
+     * @return the raw value
+     */
+    public RawValue toRawValue(IRI placeholder, String text, String languageTag, String datatype) {
         if (!text.isEmpty() && template.isAutoEscapePlaceholder(placeholder)) {
             String escaped = autoEscape(placeholder, text);
             String prefix = getPrefix(placeholder);
@@ -734,7 +768,7 @@ public class TemplateContext implements Serializable {
                 text = prefix + escaped;
             }
         }
-        return new RawValue(text, languageTag);
+        return new RawValue(text, languageTag, datatype);
     }
 
     /**

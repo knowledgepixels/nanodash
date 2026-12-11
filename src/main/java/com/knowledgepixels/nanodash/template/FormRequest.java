@@ -111,9 +111,10 @@ public final class FormRequest {
             IRI key = e.getKey();
             String keyString = key.stringValue();
             // The creator and the other values the nanopublication itself gives, and the
-            // models that only go with a value: its language, its prefix, its source spelling.
+            // models that only go with a value: its language, its datatype, its prefix, its source spelling.
             if (keyString.startsWith(NTEMPLATE.NAMESPACE) || keyString.startsWith(LocalUri.PREFIX)) continue;
-            if (keyString.endsWith(TemplateContext.LANGUAGE_SUFFIX) || keyString.endsWith(TemplateContext.AUTO_ESCAPE_SOURCE_SUFFIX)) continue;
+            if (keyString.endsWith(TemplateContext.LANGUAGE_SUFFIX) || keyString.endsWith(TemplateContext.DATATYPE_SUFFIX)
+                    || keyString.endsWith(TemplateContext.AUTO_ESCAPE_SOURCE_SUFFIX)) continue;
             IRI templateIri = template.getTemplateIri(key);
             if (!template.isPlaceholder(templateIri) || template.isSequenceElementPlaceholder(templateIri)) continue;
             String text = toText(e.getValue() == null ? null : e.getValue().getObject());
@@ -123,24 +124,33 @@ public final class FormRequest {
             if (languageModel != null && template.isLanguageTagSelectable(templateIri)) {
                 languageTag = toText(languageModel.getObject());
             }
+            String datatype = null;
+            IModel<?> datatypeModel = context.getComponentModels().get(TemplateContext.getDatatypeModelKey(key));
+            if (datatypeModel != null && template.isDatatypeSelectable(templateIri)) {
+                datatype = toText(datatypeModel.getObject());
+            }
             // The form puts the default of the template into a field. Left as it is, it is not
             // a value the person gave: the filler takes the default by itself, and leaves it out
             // with its statement where that statement lacks other values, as the form does.
-            if (isDefault(context, key, text, languageTag)) continue;
+            if (isDefault(context, key, text, languageTag, datatype)) continue;
             if (!text.isEmpty() && template.isUriPlaceholder(templateIri)) addLabels(context, key, templateIri, text, request);
-            values.set(TemplateValues.getName(key), context.toRawValue(key, text, languageTag));
+            values.set(TemplateValues.getName(key), context.toRawValue(key, text, languageTag, datatype));
         }
     }
 
     // Whether a field holds the default value of its placeholder, in the form the form starts
     // the field with or in any other that gives the same value, such as the IRI in full.
     static boolean isDefault(TemplateContext context, IRI key, String text, String languageTag) {
+        return isDefault(context, key, text, languageTag, null);
+    }
+
+    static boolean isDefault(TemplateContext context, IRI key, String text, String languageTag, String datatype) {
         if (text.isEmpty()) return false;
         Value value = context.getDefaultValue(key);
         if (value == null) return false;
         try {
             return value.equals(PlaceholderMatcher.of(context.getTemplate(), key)
-                    .toValue(context.toRawValue(key, text, languageTag), context.newBindingContext()));
+                    .toValue(context.toRawValue(key, text, languageTag, datatype), context.newBindingContext()));
         } catch (IllegalArgumentException ex) {
             return false;
         }

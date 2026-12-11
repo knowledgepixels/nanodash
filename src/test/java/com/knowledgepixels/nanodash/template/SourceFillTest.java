@@ -13,6 +13,8 @@ import org.eclipse.rdf4j.model.ValueFactory;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
+import org.eclipse.rdf4j.model.vocabulary.XSD;
+import org.eclipse.rdf4j.model.Literal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -102,6 +104,21 @@ class SourceFillTest {
 
         assertEquals("maison", valueOf(context, "comment"));
         assertEquals("fr", valueOf(context, "comment" + TemplateContext.LANGUAGE_SUFFIX));
+    }
+
+    @Test
+    void theDatatypeOfALiteralComesWithItAndIsPublishedAgain() throws Exception {
+        mockDatatypeTemplate();
+        Statement count = vf.createStatement(SUBJECT, RDFS.COMMENT, vf.createLiteral("5", XSD.INTEGER));
+        TemplateContext context = fill(source(count), FillMode.USE, Map.of());
+
+        assertEquals("5", valueOf(context, "comment"));
+        assertEquals(XSD.INTEGER.stringValue(), valueOf(context, "comment" + TemplateContext.DATATYPE_SUFFIX));
+        Literal published = null;
+        for (Statement st : TestFill.fill(context).getAssertion()) {
+            if (st.getPredicate().equals(RDFS.COMMENT) && st.getObject() instanceof Literal l) published = l;
+        }
+        assertEquals(vf.createLiteral("5", XSD.INTEGER), published);
     }
 
     @Test
@@ -220,6 +237,24 @@ class SourceFillTest {
         if (repeatable) creator.addAssertionStatement(ST1, RDF.TYPE, NTEMPLATE.REPEATABLE_STATEMENT);
         creator.addAssertionStatement(COMMENT, RDF.TYPE, NTEMPLATE.LITERAL_PLACEHOLDER);
         if (languageSelectable) creator.addAssertionStatement(COMMENT, RDF.TYPE, NTEMPLATE.LANGUAGE_TAGGED_LITERAL_PLACEHOLDER);
+        creator.addAssertionStatement(COMMENT, RDFS.LABEL, vf.createLiteral("comment"));
+        addTitleStatement(creator, SUBJECT);
+        register(creator);
+    }
+
+    // SUBJECT rdfs:comment ?comment, a literal of xsd:string, xsd:integer or xsd:decimal, and
+    // SUBJECT rdfs:label ?title.
+    private void mockDatatypeTemplate() throws Exception {
+        NanopubCreator creator = templateCreator();
+        IRI node = creator.getAssertionUri();
+        creator.addAssertionStatement(node, NTEMPLATE.HAS_STATEMENT, ST1);
+        creator.addAssertionStatement(ST1, RDF.SUBJECT, SUBJECT);
+        creator.addAssertionStatement(ST1, RDF.PREDICATE, RDFS.COMMENT);
+        creator.addAssertionStatement(ST1, RDF.OBJECT, COMMENT);
+        creator.addAssertionStatement(COMMENT, RDF.TYPE, NTEMPLATE.LITERAL_PLACEHOLDER);
+        for (IRI datatype : new IRI[]{XSD.STRING, XSD.INTEGER, XSD.DECIMAL}) {
+            creator.addAssertionStatement(COMMENT, NTEMPLATE.HAS_DATATYPE, datatype);
+        }
         creator.addAssertionStatement(COMMENT, RDFS.LABEL, vf.createLiteral("comment"));
         addTitleStatement(creator, SUBJECT);
         register(creator);

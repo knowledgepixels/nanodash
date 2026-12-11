@@ -12,6 +12,8 @@ import org.apache.wicket.markup.ComponentTag;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.form.AbstractTextComponent;
+import org.apache.wicket.markup.html.form.ChoiceRenderer;
+import org.apache.wicket.markup.html.form.DropDownChoice;
 import org.apache.wicket.markup.html.form.FormComponent;
 import org.apache.wicket.markup.html.form.TextField;
 import org.apache.wicket.model.IModel;
@@ -41,6 +43,8 @@ public class LiteralTextfieldItem extends AbstractContextComponent {
     private IModel<String> languageModel, datatypeModel;
     private Select2Choice<String> langChoice;
     private IModel<String> langModel;
+    private DropDownChoice<String> datatypeChoice;
+    private IModel<String> datatypeChoiceModel;
     private final IRI iri;
     // The language a text is checked in while its language is not picked yet.
     private static final String UNDETERMINED_LANGUAGE = "und";
@@ -129,6 +133,12 @@ public class LiteralTextfieldItem extends AbstractContextComponent {
             languageComp.setVisible(false);
             datatypeComp.setVisible(false);
             initLanguageChoice(optional);
+            add(new WebMarkupContainer("datatypechoice").setVisible(false));
+        } else if (template.isDatatypeSelectable(iri)) {
+            languageComp.setVisible(false);
+            datatypeComp.setVisible(false);
+            initDatatypeChoice();
+            add(new WebMarkupContainer("langchoice").setVisible(false));
         } else {
             if (template.getLanguageTag(iri) != null) {
                 languageModel.setObject("(" + template.getLanguageTag(iri) + ")");
@@ -141,6 +151,7 @@ public class LiteralTextfieldItem extends AbstractContextComponent {
                 languageComp.setVisible(false);
             }
             add(new WebMarkupContainer("langchoice").setVisible(false));
+            add(new WebMarkupContainer("datatypechoice").setVisible(false));
         }
         add(languageComp);
         add(datatypeComp);
@@ -196,6 +207,63 @@ public class LiteralTextfieldItem extends AbstractContextComponent {
     }
 
     /**
+     * Sets up the datatype dropdown for a literal placeholder that lists several datatypes. It
+     * starts with the datatype a parameter or the source gives, and otherwise with the default
+     * of the template, so that it always has one.
+     */
+    @SuppressWarnings("unchecked")
+    private void initDatatypeChoice() {
+        final Template template = context.getTemplate();
+        List<String> datatypes = template.getPossibleDatatypes(iri).stream().map(IRI::stringValue).toList();
+        IRI modelKey = TemplateContext.getDatatypeModelKey(iri);
+        datatypeChoiceModel = (IModel<String>) context.getComponentModels().get(modelKey);
+        if (datatypeChoiceModel == null) {
+            datatypeChoiceModel = Model.of(datatypes.get(0));
+            context.getComponentModels().put(modelKey, datatypeChoiceModel);
+            String param = Utils.getUriPostfix(iri) + TemplateContext.DATATYPE_SUFFIX;
+            if (context.hasValue(param)) {
+                String given = expandDatatype(context.getValue(param));
+                if (datatypes.contains(given)) datatypeChoiceModel.setObject(given);
+            }
+        }
+        datatypeChoice = new DropDownChoice<>("datatypechoice", datatypeChoiceModel, datatypes, new ChoiceRenderer<>() {
+
+            @Override
+            public Object getDisplayValue(String datatype) {
+                return Utils.getDatatypeLabel(vf.createIRI(datatype));
+            }
+
+            @Override
+            public String getIdValue(String datatype, int index) {
+                return datatype;
+            }
+
+        });
+        datatypeChoice.setNullValid(false);
+        datatypeChoice.setRequired(true);
+        datatypeChoice.setLabel(Model.of("datatype of " + getFieldLabel(iri)));
+        datatypeChoice.add(new ValueItem.KeepValueAfterRefreshBehavior());
+        context.getComponents().add(datatypeChoice);
+        lockIfNeeded(datatypeChoice, iri);
+        add(datatypeChoice);
+    }
+
+    // The datatype a parameter gives, as a full IRI also where it is given as xsd:...
+    private static String expandDatatype(String datatype) {
+        if (datatype.startsWith("xsd:")) return XSD.NAMESPACE + datatype.substring(4);
+        return datatype;
+    }
+
+    // The datatype picked for the text, as the request has it while the form is checked, and as
+    // the model has it otherwise; null for a placeholder without a choice.
+    private String getChosenDatatype() {
+        if (datatypeChoice == null) return null;
+        String input = datatypeChoice.getInput();
+        if (input != null && !input.isBlank()) return input;
+        return datatypeChoiceModel.getObject();
+    }
+
+    /**
      * <p>initTextComponent.</p>
      *
      * @param model a {@link org.apache.wicket.model.IModel} object
@@ -223,6 +291,9 @@ public class LiteralTextfieldItem extends AbstractContextComponent {
         context.getComponents().remove(getTextComponent());
         if (langChoice != null) {
             context.getComponents().remove(langChoice);
+        }
+        if (datatypeChoice != null) {
+            context.getComponents().remove(datatypeChoice);
         }
     }
 
@@ -259,7 +330,8 @@ public class LiteralTextfieldItem extends AbstractContextComponent {
      * Checks the text by the rules of nanopub-java, such as the pattern of the placeholder and
      * the lexical space of a built-in XSD datatype, as the nanopublication would not be valid
      * otherwise (#751). The language is the picker's to check, so a field whose language is
-     * picked is checked here as one in a language not determined. A value the form starts with,
+     * picked is checked here as one in a language not determined. A field whose datatype is
+     * picked is checked in the datatype picked. A value the form starts with,
      * such as one filled in from an existing nanopublication, is marked before the form is
      * submitted when it is not valid.
      */
@@ -277,7 +349,7 @@ public class LiteralTextfieldItem extends AbstractContextComponent {
          */
         @Override
         protected RawValue toRawValue(String text) {
-            return new RawValue(text, context.getTemplate().isLanguageTagSelectable(iri) ? UNDETERMINED_LANGUAGE : null);
+            return new RawValue(text, context.getTemplate().isLanguageTagSelectable(iri) ? UNDETERMINED_LANGUAGE : null, getChosenDatatype());
         }
 
         /**
@@ -308,6 +380,11 @@ public class LiteralTextfieldItem extends AbstractContextComponent {
         if (template.isLanguageTagSelectable(iri)) {
             // The dropdown shows the tag; the static "(tag)" label stays hidden.
             defaultValue.getLanguage().ifPresent(tag -> langModel.setObject(Literals.normalizeLanguageTag(tag)));
+        } else if (template.isDatatypeSelectable(iri)) {
+            // The dropdown shows the datatype of the default, if it is one to pick.
+            if (template.getPossibleDatatypes(iri).contains(defaultValue.getDatatype())) {
+                datatypeChoiceModel.setObject(defaultValue.getDatatype().stringValue());
+            }
         } else if (template.getLanguageTag(iri) == null && defaultValue.getLanguage().isPresent()) {
             languageModel.setObject("(" + defaultValue.getLanguage().get().toLowerCase() + ")");
             languageComp.setVisible(true);

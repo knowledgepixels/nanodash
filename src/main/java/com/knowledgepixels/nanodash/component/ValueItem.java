@@ -73,6 +73,14 @@ public class ValueItem extends AbstractContextComponent {
                 component = new ReadonlyItem("value", id, iri, statementPartId, rg);
             } else if (template.isUriPlaceholder(iri)) {
                 component = new IriTextfieldItem("value", id, iri, rg.isOptionalPart(statementPartId), this.context);
+            } else if (template.isDatatypeSelectable(iri)) {
+                // A literal of one of several datatypes: a text, with the datatype to pick next
+                // to it, whatever the default datatype is.
+                if (template.isLongLiteralPlaceholder(iri)) {
+                    component = new LiteralTextareaItem("value", iri, rg.isOptionalPart(statementPartId), this.context);
+                } else {
+                    component = new LiteralTextfieldItem("value", iri, rg.isOptionalPart(statementPartId), this.context);
+                }
             } else if (RDF.HTML.equals(template.getDatatype(iri))
                     && (template.isLongLiteralPlaceholder(iri) || template.isLiteralPlaceholder(iri))) {
                 // Content declared as rdf:HTML is rendered as HTML wherever it is shown
