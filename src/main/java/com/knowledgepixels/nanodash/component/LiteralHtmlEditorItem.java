@@ -67,6 +67,10 @@ public class LiteralHtmlEditorItem extends LiteralTextfieldItem {
         super(id, iri, optional, context);
         add(createEditorElement(iri, context.getTemplate().getLabel(iri)));
         hideDatatypeMarker();
+        // The field the hint would follow is a hidden one here, behind the editor, and what the
+        // editor takes is formatted text rather than a value in a format to be checked against
+        // an example (see FieldHint).
+        get("hint").setVisible(false);
     }
 
     /**
