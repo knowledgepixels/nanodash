@@ -338,7 +338,7 @@ class LiteralGregorianItemTest {
         tester.newFormTester("panel:form").setValue(YEAR_FIELD, "46464");
         tester.executeAjaxEvent(yearPath, "change");
         assertEquals("", value(), "a value the pattern rejects is not stored");
-        assertErrorMessage("Value '46464' of 'the moment' doesn't match the pattern");
+        assertErrorMessage("'the moment' is not in the expected format. It has to match the pattern: [0-9]{4}");
 
         tester.clearFeedbackMessages();
         tester.newFormTester("panel:form").setValue(YEAR_FIELD, "2026");
@@ -346,7 +346,8 @@ class LiteralGregorianItemTest {
 
         assertEquals("2026", value(), "the corrected year has to be accepted");
         List<FeedbackMessage> errors = tester.getFeedbackMessages(m -> m.getLevel() == FeedbackMessage.ERROR);
-        assertTrue(errors.stream().noneMatch(m -> m.getMessage().toString().contains("46464")),
+        // 2026 matches the pattern: any complaint about it left would be about the rejected value.
+        assertTrue(errors.stream().noneMatch(m -> m.getMessage().toString().contains("not in the expected format")),
                 "the rejected value must not still be the one judged, got " + errors);
     }
 
@@ -365,7 +366,7 @@ class LiteralGregorianItemTest {
         tester.newFormTester("panel:form").select(MONTH_FIELD, DECEMBER);
         tester.executeAjaxEvent(monthPath, "change");
         assertEquals("", value(), "December is outside the pattern, so nothing is stored");
-        assertErrorMessage("Value '2026-12' of 'the moment' doesn't match the pattern");
+        assertErrorMessage("'the moment' is not in the expected format. It has to match the pattern: [0-9]{4}-0[1-6]");
 
         tester.clearFeedbackMessages();
         tester.newFormTester("panel:form").select(MONTH_FIELD, MAY);

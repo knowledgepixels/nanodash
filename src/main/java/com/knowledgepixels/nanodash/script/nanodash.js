@@ -670,6 +670,41 @@ $(document).on('mouseenter', '.tooltip, .expltooltip', function () {
   if (shift > 0) el.style.transform = 'translateX(-' + Math.round(shift) + 'px)';
 });
 
+/* The hint under a text field of the publish form (FieldHint, .field-hint in style.css) is put
+   right under the field and kept within the page. Its anchor is an inline element, whose box is
+   only as tall as a line of text rather than the field in it, so the stylesheet alone puts the
+   box only roughly there; and a field near the right edge would push it out past the page.
+   Shown by the stylesheet on focus (and on hover when the field is marked invalid), placed here
+   when that happens, when typing changes whether it is shown, and when it is rendered again
+   with what it says (FieldHint#refresh). Does nothing for a hint not shown. */
+function placeFieldHint(hint) {
+  if (!hint) return;
+  hint.style.top = '';
+  hint.style.left = '';
+  var field = hint.previousElementSibling;
+  var anchor = hint.offsetParent;
+  if (!field || !anchor) return;
+  var f = field.getBoundingClientRect();
+  var a = anchor.getBoundingClientRect();
+  var left = f.left - a.left;
+  hint.style.top = Math.round(f.bottom - a.top) + 'px';
+  hint.style.left = Math.round(left) + 'px';
+  // Pulled back by moving it rather than by a transform: a transformed box still widens the
+  // page by where it would be without the transform.
+  var rect = hint.getBoundingClientRect();
+  var overshoot = rect.right - (document.documentElement.clientWidth - 5);
+  var shift = Math.min(overshoot, Math.max(0, rect.left - 5));
+  if (shift > 0) hint.style.left = Math.round(left - shift) + 'px';
+}
+
+$(document).on('focusin input', 'input, textarea', function () {
+  placeFieldHint($(this).next('.field-hint')[0]);
+});
+
+$(document).on('mouseenter', 'input.invalid, textarea.invalid', function () {
+  placeFieldHint($(this).next('.field-hint')[0]);
+});
+
 /* A copy button in front of the IRI that a hover-over box spells out, so that a term's IRI
    can be taken along straight from a list, without opening its page or right-clicking the
    link. The IRI shown is often abbreviated; the one copied is always whole. In front of it

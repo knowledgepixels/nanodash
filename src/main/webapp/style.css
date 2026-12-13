@@ -2072,6 +2072,82 @@ span.nanopub-pubinfo {
   width: 350px;
 }
 
+/* What a text field of the publish form asks for, under the field (FieldHint). Its placeholder
+   text says it, often with an example of the format, but the browser stops showing that as soon
+   as anything is typed: so it is repeated here while the field is being edited and holds
+   something. A field marked invalid also says why, while it is edited or pointed at.
+   It only lies over what is below the field, without moving it, and lets clicks through to
+   it, so that it is never in the way of the next field. Hidden with display:none rather than
+   visibility, so that it does not widen the page while hidden (see .tooltiptext); kept within
+   the page while shown by placeFieldHint() in nanodash.js. */
+.field-hint-anchor {
+  position: relative;
+}
+
+.field-hint {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 3;
+  margin-top: 2px;
+  width: max-content;
+  max-width: min(450px, calc(100vw - 10px));
+  padding: 3px 7px;
+  background-color: #fff;
+  color: #444;
+  border: 1px solid #bbb;
+  border-radius: 0 5px 5px 5px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+  font-size: 0.85em;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  text-indent: 0;
+  pointer-events: none;
+}
+
+.field-hint > span {
+  display: block;
+}
+
+.field-hint > .field-hint-problem {
+  display: none;
+  color: #A01208;
+}
+
+:is(input, textarea):not([readonly]):not(:disabled):not(:placeholder-shown):focus ~ .field-hint:has(> .field-hint-text),
+:is(input, textarea).invalid:not([readonly]):not(:disabled):is(:focus, :hover) ~ .field-hint:has(> .field-hint-problem) {
+  display: block;
+}
+
+:is(input, textarea).invalid ~ .field-hint > .field-hint-problem {
+  display: block;
+}
+
+/* An empty field still shows its placeholder text itself, and a problem that names the field
+   already says what its label says. */
+:is(input, textarea):placeholder-shown ~ .field-hint > .field-hint-text,
+:is(input, textarea).invalid ~ .field-hint > .field-hint-text-repeated {
+  display: none;
+}
+
+/* The pattern a value has to match, as the template gives it. Moved to a line of its own as a
+   whole when it does not fit at the end of the line, rather than broken in the middle; only a
+   pattern longer than a line is broken. */
+.field-hint-pattern {
+  display: inline-block;
+  max-width: 100%;
+  font-family: "Noto Emoji", Martian, monaco, monospace;
+  font-size: 0.95em;
+  color: #222;
+  background-color: #f1f1f1;
+  padding: 0 3px;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+
 /* The rich-text editor for rdf:HTML literals (#672). Formatted text needs more room than a
    value read at a glance, so the statement holding one is laid out as a row whose object
    takes whatever width is left: the editor stays on the line with the rest of the statement
