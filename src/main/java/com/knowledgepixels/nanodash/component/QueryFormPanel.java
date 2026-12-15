@@ -1,5 +1,6 @@
 package com.knowledgepixels.nanodash.component;
 
+import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Multimap;
 import com.knowledgepixels.nanodash.GrlcQuery;
 import com.knowledgepixels.nanodash.MagicQueryParams;
@@ -53,6 +54,41 @@ public class QueryFormPanel extends Panel {
      * @param fixedParams parameter values fixed by the page context (auto-filled, not
      *                    shown as form fields), keyed by parameter name
      */
+    /**
+     * Whether a query parameter is one that a resource page fills in from its resource
+     * when it shows a query-form view, so that it is no form field there (see
+     * {@code ViewList}): the view's target field, the target field's {@code Namespace}
+     * and {@code Np} variants, {@code context} and {@code root_np}.
+     *
+     * @param paramName  the parameter name
+     * @param queryField the view's target field ({@link View#getQueryField()}), or null
+     * @return true if a resource page fills the parameter in
+     */
+    public static boolean isFilledByResourcePage(String paramName, String queryField) {
+        if (paramName == null) return false;
+        if (paramName.equals("context") || paramName.equals("root_np")) return true;
+        if (queryField == null) return false;
+        return paramName.equals(queryField) || paramName.equals(queryField + "Namespace") || paramName.equals(queryField + "Np");
+    }
+
+    /**
+     * The parameters among the given ones that a resource page fills in (see
+     * {@link #isFilledByResourcePage}). On the results page of a query-form view, these
+     * came from the page the search started from: the form there keeps them fixed, as
+     * the form on that page did, instead of showing them as fields to edit.
+     *
+     * @param params     parameter values, keyed by parameter name
+     * @param queryField the view's target field ({@link View#getQueryField()}), or null
+     * @return the parameters a resource page fills in, with their values
+     */
+    public static Multimap<String, String> filledByResourcePage(Multimap<String, String> params, String queryField) {
+        Multimap<String, String> filled = ArrayListMultimap.create();
+        for (Map.Entry<String, String> e : params.entries()) {
+            if (isFilledByResourcePage(e.getKey(), queryField)) filled.put(e.getKey(), e.getValue());
+        }
+        return filled;
+    }
+
     public QueryFormPanel(String id, ViewDisplay viewDisplay, Multimap<String, String> fixedParams) {
         this(id, viewDisplay, fixedParams, null, null);
     }

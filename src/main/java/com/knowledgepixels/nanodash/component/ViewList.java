@@ -333,6 +333,8 @@ public class ViewList extends Panel {
             Multimap<String, String> queryRefParams = ArrayListMultimap.create();
             for (String p : view.getQuery().getPlaceholdersList()) {
                 String paramName = QueryTemplate.getParamName(p);
+                // The parameters filled in here are listed in QueryFormPanel.isFilledByResourcePage,
+                // so that the results page of a query-form view keeps them fixed too.
                 if (paramName.equals(view.getQueryField())) {
                     queryRefParams.put(view.getQueryField(), id);
                     if (QueryTemplate.isMultiPlaceholder(p) && resource instanceof Space space) {
