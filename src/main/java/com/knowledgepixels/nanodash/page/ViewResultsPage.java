@@ -76,7 +76,11 @@ public class ViewResultsPage extends NanodashPage {
 
         boolean queryForm = view.hasQueryForm();
         if (queryForm) {
-            add(new QueryFormPanel("queryform", new ViewDisplay(view).withDisplayWidth(12), ArrayListMultimap.create(), queryParams, null));
+            // The parameters the page the search started from filled in itself (such as
+            // the space whose terms are searched) stay fixed, as they were in the form on
+            // that page; only the ones the user filled in are fields again.
+            Multimap<String, String> fixedParams = QueryFormPanel.filledByResourcePage(queryParams, view.getQueryField());
+            add(new QueryFormPanel("queryform", new ViewDisplay(view).withDisplayWidth(12), fixedParams, queryParams, null));
         } else {
             // A regular view shown full-screen needs no separate query part: its
             // parameters are fixed (carried in the URL by the full-screen link), so
