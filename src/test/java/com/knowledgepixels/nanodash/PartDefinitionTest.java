@@ -4,26 +4,35 @@ import com.knowledgepixels.nanodash.domain.AbstractResourceWithProfile;
 import com.knowledgepixels.nanodash.domain.Space;
 import com.knowledgepixels.nanodash.domain.User;
 import com.knowledgepixels.nanodash.domain.UserData;
+import com.knowledgepixels.nanodash.utils.TestUtils;
 import com.knowledgepixels.nanodash.vocabulary.KPXL_TERMS;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.util.Values;
+import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
+import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.nanopub.Nanopub;
+import org.nanopub.NanopubCreator;
 import org.nanopub.NanopubImpl;
 import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.ApiResponseEntry;
 import org.nanopub.extra.services.QueryRef;
 
 import java.io.File;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -110,8 +119,13 @@ class PartDefinitionTest {
             // One stub for every id: stubbing an id of its own would, with the real methods
             // called by default, go and ask the registries for it while being set up.
             Set<String> known = Set.of(PART_NP, NEWER_NP, "RAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPART1");
-            utils.when(() -> Utils.getAsNanopub(anyString())).thenAnswer(inv -> known.contains(inv.<String>getArgument(0)) ? contribution : null);
+            utils.when(() -> Utils.getAsNanopub(anyString())).thenAnswer(inv -> {
+                String id = inv.getArgument(0);
+                if (nanopubs.containsKey(id)) return nanopubs.get(id);
+                return known.contains(id) ? contribution : null;
+            });
             hash.when(() -> PartDefinition.pubkeyHash(any())).thenReturn(signerKey);
+            hash.when(() -> PartDefinition.isSpaceOrMaintainedResource(anyString())).thenAnswer(inv -> resources.contains(inv.<String>getArgument(0)));
             cache.when(() -> ApiCache.retrieveResponseSync(any(QueryRef.class), eq(false))).thenAnswer(inv -> {
                 QueryRef ref = inv.getArgument(0);
                 if (ref.getQueryId().equals(QueryApiAccess.GET_TERM_DEFINITIONS)) {
@@ -126,6 +140,104 @@ class PartDefinitionTest {
     }
 
     private int definitionLookups = 0;
+
+    /**
+     * Nanopublications read by id in place of the contribution, and the IRIs that name a
+     * space or maintained resource, for the test at hand.
+     */
+    private final Map<String, Nanopub> nanopubs = new HashMap<>();
+    private final Set<String> resources = new HashSet<>();
+
+    private static final String DOCS = "https://w3id.org/spaces/example/r/docs";
+    private static final String ONTOLOGY = "https://example.org/ontology";
+    private static final IRI IS_RELEVANT_FOR = Values.iri("https://w3id.org/kpxl/gen/terms/isRelevantFor");
+
+    /**
+     * A nanopublication whose assertion links {@link #PART} to each of the given IRIs.
+     */
+    private static Nanopub linking(IRI predicate, String... objects) throws Exception {
+        NanopubCreator creator = TestUtils.getNanopubCreator();
+        TestUtils.fillProvenanceGraph(creator);
+        TestUtils.fillPubInfoGraph(creator);
+        creator.addAssertionStatement(Values.iri(PART), RDFS.LABEL, Values.literal("Part"));
+        for (String object : objects) {
+            creator.addAssertionStatement(Values.iri(PART), predicate, Values.iri(object));
+        }
+        return creator.finalizeNanopub();
+    }
+
+    private PartDefinition.Choice choose(String contextId, Map<String, Nanopub> newestFirst) {
+        return PartDefinition.choose(List.copyOf(newestFirst.keySet()), PART, contextId, newestFirst::get, resources::contains);
+    }
+
+    @Test
+    void aDefinitionPlacingThePartInAnotherResourceGivesWayToOneThatDoesNot() throws Exception {
+        // The same space maintains the docs and the ontology, and its role-holders defined the
+        // class as a topic of the docs and, later, as a part of the ontology.
+        resources.addAll(List.of(DOCS, ONTOLOGY));
+        Nanopub asOntologyClass = linking(DCTERMS.IS_PART_OF, ONTOLOGY);
+        Nanopub asDocsTopic = linking(IS_RELEVANT_FOR, DOCS);
+        Map<String, Nanopub> ontologyNewer = new LinkedHashMap<>();
+        ontologyNewer.put(NEWER_NP, asOntologyClass);
+        ontologyNewer.put(PART_NP, asDocsTopic);
+
+        PartDefinition.Choice inDocs = choose(DOCS, ontologyNewer);
+        assertEquals(1, inDocs.index());
+        assertEquals(PART_NP, inDocs.nanopubId());
+        assertSame(asDocsTopic, inDocs.nanopub());
+        assertEquals(0, choose(ONTOLOGY, ontologyNewer).index(), "under the ontology its own definition stands");
+
+        Map<String, Nanopub> docsNewer = new LinkedHashMap<>();
+        docsNewer.put(NEWER_NP, asDocsTopic);
+        docsNewer.put(PART_NP, asOntologyClass);
+        assertEquals(1, choose(ONTOLOGY, docsNewer).index(), "and the other way round");
+    }
+
+    @Test
+    void theNewestStandsWhereNoneKeepsThePartHere() throws Exception {
+        resources.addAll(List.of(DOCS, ONTOLOGY, "https://example.org/other"));
+        Map<String, Nanopub> bothElsewhere = new LinkedHashMap<>();
+        bothElsewhere.put(NEWER_NP, linking(DCTERMS.IS_PART_OF, ONTOLOGY));
+        bothElsewhere.put(PART_NP, linking(DCTERMS.IS_PART_OF, "https://example.org/other"));
+        assertEquals(0, choose(DOCS, bothElsewhere).index());
+
+        // An older definition that cannot be read now cannot be told apart.
+        Map<String, Nanopub> olderUnreadable = new LinkedHashMap<>();
+        olderUnreadable.put(NEWER_NP, linking(DCTERMS.IS_PART_OF, ONTOLOGY));
+        olderUnreadable.put(PART_NP, null);
+        assertEquals(0, choose(DOCS, olderUnreadable).index());
+    }
+
+    @Test
+    void onlyASpaceOrMaintainedResourceOtherThanTheContextIsElsewhere() throws Exception {
+        resources.addAll(List.of(DOCS, ONTOLOGY));
+        // A parent topic is a part, not a resource of its own.
+        assertFalse(PartDefinition.placesElsewhere(linking(DCTERMS.IS_PART_OF, "https://example.org/topic"), PART, DOCS, resources::contains));
+        assertFalse(PartDefinition.placesElsewhere(linking(IS_RELEVANT_FOR, DOCS), PART, DOCS, resources::contains));
+        assertTrue(PartDefinition.placesElsewhere(linking(DCTERMS.IS_PART_OF, ONTOLOGY), PART, DOCS, resources::contains));
+        // Linked to the context as well, the part is kept here too.
+        assertFalse(PartDefinition.placesElsewhere(linking(IS_RELEVANT_FOR, ONTOLOGY, DOCS), PART, DOCS, resources::contains));
+        assertFalse(PartDefinition.placesElsewhere(null, PART, DOCS, resources::contains));
+    }
+
+    @Test
+    void aDefinitionPassedOverLeavesOnlyTheChosenSignersKeyToFindItBy() throws Exception {
+        IRI bot = Values.iri("https://example.org/docs-bot");
+        lenient().when(space.getUsers()).thenReturn(List.of(MEMBER, bot));
+        lenient().when(space.userTier(bot)).thenReturn(2);
+        lenient().when(userData.getPubkeyHashes(bot, true)).thenReturn(List.of("keyBot"));
+        resources.add(ONTOLOGY);
+        nanopubs.put(NEWER_NP, linking(DCTERMS.IS_PART_OF, ONTOLOGY));
+        PartDefinition definition = resolve(rows("np", NEWER_NP, PART_NP), new ApiResponse(), "keyBot");
+        assertEquals(PART_NP, definition.nanopubId());
+        assertEquals(List.of("keyBot"), definition.pubkeys(), "so the Info view cannot describe the one passed over");
+        assertEquals(2, definition.signerRank());
+
+        nanopubs.clear();
+        definition = resolve(rows("np", NEWER_NP, PART_NP), new ApiResponse(), "keyBot");
+        assertEquals(NEWER_NP, definition.nanopubId(), "where the newest keeps the part here, it stands");
+        assertEquals(List.of("keyMember", "keyBot"), definition.pubkeys());
+    }
 
     @Test
     void theSpacesOwnRuleComesFirst() {

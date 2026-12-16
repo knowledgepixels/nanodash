@@ -337,6 +337,12 @@ public class ResourcePartPage extends NanodashPage {
      * @return the defining nanopublication, or null if the resource is not a part of the context
      */
     private static Nanopub getPartDefinition(String resourceId, String contextId, AbstractResourceWithProfile resource) {
+        // A space or maintained resource has a page of its own and is a part of nothing, even
+        // where the context's role-holders defined it: an ontology the same space maintains,
+        // which its classes declare to belong to, is no part of the space's docs.
+        if (PartDefinition.isSpaceOrMaintainedResource(resourceId)) {
+            return null;
+        }
         // Through the same resolution as the page's own part, so that a parent the context
         // takes as its part only because a display opens itself to a lower tier -- a
         // contribution by someone without a role there, say -- is an ancestor all the same.
