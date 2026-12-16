@@ -12,6 +12,9 @@ import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.ApiResponseEntry;
 import org.nanopub.extra.services.QueryRef;
 
+import java.util.Arrays;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -94,6 +97,45 @@ class QueryResultPlainParagraphTest {
         assertFalse(html.contains("paragraph-title-link"), html);
         assertFalse(html.contains("</span>open</a>"), html);
         assertTrue(html.contains(">Placeholder structure</span></h5>"), html);
+    }
+
+    private static ApiResponse titled(String... titles) {
+        ApiResponse response = new ApiResponse();
+        response.setHeader(new String[]{"title", "content"});
+        for (String title : titles) {
+            ApiResponseEntry row = new ApiResponseEntry();
+            row.add("title", title);
+            row.add("content", "<p>Prose.</p>");
+            response.add(row);
+        }
+        return response;
+    }
+
+    @Test
+    void paragraphAnchorsJoinTheViewAndTheTitleAndNumberRepeats() {
+        assertEquals(Arrays.asList("documentation--who-you-are", null, "documentation--approval",
+                        "documentation--approval-2", null),
+                QueryResultPlainParagraph.paragraphAnchors("documentation",
+                        titled("Who you are", "", "Approval", "Approval", "📜").getData()));
+    }
+
+    @Test
+    void enoughTitledParagraphsAreListedBesideTheText() {
+        String html = render(titled("Who you are", "Your signing key", "Your introduction", "Approval"), CONTEXT);
+        assertTrue(html.contains("class=\"paragraph-view has-contents\""), html);
+        assertTrue(html.contains("On this page"), html);
+        assertTrue(html.contains("href=\"#paragraphs--your-signing-key\">Your signing key</a>"), html);
+        assertTrue(html.contains("id=\"paragraphs--your-signing-key\" class=\"paragraph-block\"")
+                || html.contains("class=\"paragraph-block\" id=\"paragraphs--your-signing-key\""), html);
+    }
+
+    @Test
+    void fewParagraphsHaveNoContents() {
+        String html = render(titled("Who you are", "Your signing key", "Your introduction"), CONTEXT);
+        assertFalse(html.contains("has-contents"), html);
+        assertFalse(html.contains("On this page"), html);
+        // Each is still a target to link to.
+        assertTrue(html.contains("paragraphs--your-introduction"), html);
     }
 
     @Test

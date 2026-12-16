@@ -8,6 +8,8 @@
 <body style="margin-left: auto; margin-right: auto; max-width: 1420px">
 
 <wicket:panel>
+  <div class="paragraph-view-frame">
+  <div class="paragraph-view" wicket:id="layout">
   <div class="paneltitlerow listpanel">
     <h4 wicket:id="label">Paragraph</h4>
     <span wicket:id="refresh-indicator" class="refresh-spinner" title="Updating..."></span>
@@ -16,7 +18,8 @@
     <span wicket:id="buttons" class="buttons"></span>
   </div>
   <p wicket:id="description" class="view-description">description</p>
-  <div wicket:id="paragraphs-container">
+  <div class="paragraph-columns">
+  <div wicket:id="paragraphs-container" class="paragraph-main">
     <div wicket:id="paragraphs" class="paragraph-block">
       <div wicket:id="header" class="paragraph-header">
         <h5 wicket:id="heading"><span wicket:id="title">[title]</span><a wicket:id="title-link" class="paragraph-title-link"><span wicket:id="title-link-label">[title]</span></a></h5>
@@ -25,6 +28,13 @@
       <div wicket:id="content" class="paragraph-content">[content]</div>
     </div>
     <p wicket:id="no-records" class="no-records-note">(nothing found)</p>
+  </div>
+  <nav wicket:id="contents" class="paragraph-contents" aria-label="On this page">
+    <div class="paragraph-contents-head">On this page</div>
+    <a wicket:id="entries" href="#"><wicket:container wicket:id="title">[title]</wicket:container></a>
+  </nav>
+  </div>
+  </div>
   </div>
 </wicket:panel>
 

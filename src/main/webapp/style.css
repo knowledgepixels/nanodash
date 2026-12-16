@@ -3620,6 +3620,83 @@ div.navigator .goto a[disabled] {
   margin: 0;
 }
 
+/* Running text is set in a column of about 80 characters (the limit of WCAG 1.4.8):
+   across a wide screen a line grows too long to find the start of the next one. An
+   average character of Inter at the body size is 7.5px, so 37.5em (600px) holds 80.
+   Not set in ch: a ch is the width of a "0", 9.8px in Inter, so 80ch would hold about
+   105 characters. A paragraph view takes this width as a whole, title row included,
+   so that what is beside it is page, not an emptied half of the view. Figures scale
+   down to it (see .paragraph-content svg). */
+.paragraph-view,
+.part-lead {
+  max-width: 37.5em;
+}
+
+/* A view with enough titled paragraphs lists them beside the text ("On this page"),
+   where the panel holds both: the frame is the query container, so a view placed in a
+   narrow column, or on a narrow screen, keeps to the text alone. */
+.paragraph-view-frame {
+  container-type: inline-size;
+}
+
+.paragraph-contents {
+  display: none;
+}
+
+@container (min-width: 57em) {
+  .paragraph-view.has-contents {
+    max-width: 56em;
+  }
+
+  .paragraph-view.has-contents .paragraph-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 37.5em) 15em;
+    column-gap: 3.5em;
+    align-items: start;
+  }
+
+  /* Stays in view beside the text while it is read: its grid row is as tall as the text. */
+  .paragraph-view.has-contents .paragraph-contents {
+    display: block;
+    position: sticky;
+    top: 16px;
+    margin-top: 1.25em;
+    padding: 2px 0 2px 14px;
+    border-left: 2px solid #d5dbe1;
+    font-size: 0.85em;
+    line-height: 1.45;
+  }
+}
+
+.paragraph-contents-head {
+  color: #666;
+  margin-bottom: 6px;
+}
+
+.paragraph-contents a {
+  display: block;
+  padding: 2px 0;
+}
+
+/* A part page's lead: what its definition says the part is, under the heading. */
+.part-lead {
+  margin: 14px 0 6px 0;
+  color: #444;
+  line-height: 1.5;
+}
+
+.part-lead.plain-text {
+  white-space: pre-line;
+}
+
+.part-lead > :first-child {
+  margin-top: 0;
+}
+
+.part-lead > :last-child {
+  margin-bottom: 0;
+}
+
 /* SVG view figures: scale down diagrams wider than the panel, keep ratio. */
 .svg-view-content {
   margin-top: 8px;
