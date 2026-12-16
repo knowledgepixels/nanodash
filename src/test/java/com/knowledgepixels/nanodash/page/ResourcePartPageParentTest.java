@@ -7,7 +7,10 @@ import com.knowledgepixels.nanodash.utils.TestUtils;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
+import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
+import org.apache.wicket.markup.html.basic.Label;
+import org.apache.wicket.util.tester.WicketTester;
 import org.junit.jupiter.api.Test;
 import org.nanopub.MalformedNanopubException;
 import org.nanopub.Nanopub;
@@ -21,6 +24,7 @@ import java.util.function.Function;
 
 import static com.knowledgepixels.nanodash.utils.TestUtils.vf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -41,6 +45,8 @@ class ResourcePartPageParentTest {
     private static final IRI SCHEMA_ABOUT = vf.createIRI("https://schema.org/about");
     private static final IRI SCHEMA_ABOUT_HTTP = vf.createIRI("http://schema.org/about");
     private static final IRI SCHEMA_TITLE = vf.createIRI("https://schema.org/title");
+    private static final IRI SCHEMA_DESCRIPTION = vf.createIRI("https://schema.org/description");
+    private static final IRI SCHEMA_DESCRIPTION_HTTP = vf.createIRI("http://schema.org/description");
 
     /**
      * Builds a nanopublication whose assertion holds the given statements, each given as
@@ -315,6 +321,58 @@ class ResourcePartPageParentTest {
     void noDeclaredLabelForAnotherSubject() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
         Nanopub np = nanopubWith(OTHER_TOPIC, RDFS.LABEL, "Space");
         assertNull(ResourcePartPage.getDeclaredLabel(np, TOPIC.stringValue()));
+    }
+
+    @Test
+    void declaredDescriptionPrefersDctOverSchemaDescription() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub np = nanopubWith(
+                TOPIC, SCHEMA_DESCRIPTION, "schema",
+                TOPIC, DCTERMS.DESCRIPTION, "  ",
+                TOPIC, DCTERMS.DESCRIPTION, "Who you are on the network.");
+        assertEquals("Who you are on the network.", ResourcePartPage.getDeclaredDescription(np, TOPIC.stringValue()).stringValue());
+    }
+
+    @Test
+    void declaredDescriptionFallsBackToSchemaDescriptionInEitherSpelling() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub np = nanopubWith(TOPIC, SCHEMA_DESCRIPTION_HTTP, "Who you are on the network.");
+        assertEquals("Who you are on the network.", ResourcePartPage.getDeclaredDescription(np, TOPIC.stringValue()).stringValue());
+    }
+
+    @Test
+    void declaredDescriptionPrefersEnglish() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub np = nanopubWith(
+                TOPIC, DCTERMS.DESCRIPTION, vf.createLiteral("Wer du im Netz bist.", "de"),
+                TOPIC, DCTERMS.DESCRIPTION, vf.createLiteral("Who you are on the network.", "en"));
+        assertEquals("Who you are on the network.", ResourcePartPage.getDeclaredDescription(np, TOPIC.stringValue()).stringValue());
+    }
+
+    @Test
+    void noDeclaredDescriptionForAnotherSubjectOrAParagraphsContent() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        // A paragraph's text is its content, which the page's own view shows.
+        Nanopub np = nanopubWith(
+                OTHER_TOPIC, DCTERMS.DESCRIPTION, "Spaces.",
+                PARAGRAPH, vf.createIRI("https://w3id.org/kpxl/gen/terms/hasContent"), "<p>Text.</p>");
+        assertNull(ResourcePartPage.getDeclaredDescription(np, TOPIC.stringValue()));
+        assertNull(ResourcePartPage.getDeclaredDescription(np, PARAGRAPH.stringValue()));
+    }
+
+    @Test
+    void theLeadIsPlainTextUnlessTheDescriptionIsHtml() {
+        WicketTester tester = new WicketTester();
+        try {
+            Label plain = ResourcePartPage.descriptionLead("d", vf.createLiteral("Roles <and> tiers"));
+            assertTrue(plain.getEscapeModelStrings());
+            assertEquals("Roles <and> tiers", plain.getDefaultModelObject(), "escaped when rendered");
+
+            Label html = ResourcePartPage.descriptionLead("d",
+                    vf.createLiteral("<p>Roles and <b>tiers</b></p><script>alert(1)</script>", RDF.HTML));
+            assertFalse(html.getEscapeModelStrings());
+            assertEquals("<p>Roles and <b>tiers</b></p>", html.getDefaultModelObject());
+
+            assertFalse(ResourcePartPage.descriptionLead("d", null).isVisible());
+        } finally {
+            tester.destroy();
+        }
     }
 
 }

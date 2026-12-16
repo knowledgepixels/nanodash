@@ -3620,6 +3620,28 @@ div.navigator .goto a[disabled] {
   margin: 0;
 }
 
+/* A part page's lead: what its definition says the part is, under the heading. Set in a
+   column of about 80 characters (the limit of WCAG 1.4.8): an average character of Inter
+   at the body size is 7.5px, so 37.5em (600px) holds 80. */
+.part-lead {
+  max-width: 37.5em;
+  margin: 14px 0 6px 0;
+  color: #444;
+  line-height: 1.5;
+}
+
+.part-lead.plain-text {
+  white-space: pre-line;
+}
+
+.part-lead > :first-child {
+  margin-top: 0;
+}
+
+.part-lead > :last-child {
+  margin-bottom: 0;
+}
+
 /* SVG view figures: scale down diagrams wider than the panel, keep ratio. */
 .svg-view-content {
   margin-top: 8px;

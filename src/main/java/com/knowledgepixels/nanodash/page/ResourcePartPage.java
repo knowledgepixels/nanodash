@@ -14,6 +14,7 @@ import com.knowledgepixels.nanodash.repository.SpaceRepository;
 import com.knowledgepixels.nanodash.vocabulary.KPXL_TERMS;
 import org.apache.wicket.Component;
 import org.apache.wicket.RestartResponseException;
+import org.apache.wicket.behavior.AttributeAppender;
 import org.apache.wicket.extensions.ajax.markup.html.AjaxLazyLoadPanel;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
@@ -208,6 +209,71 @@ public class ResourcePartPage extends NanodashPage {
             return label;
         }
         return schemaTitle != null ? schemaTitle : dctTitle;
+    }
+
+    /**
+     * The description the given nanopublication declares for a resource: its
+     * {@code dct:description}, else its {@code schema:description} in either spelling. As
+     * for labels, an English one is preferred, then one without a language tag, then any
+     * other; among equals, the first one stated.
+     *
+     * @param nanopub    the nanopublication defining the resource
+     * @param resourceId the resource whose description to look up
+     * @return the declared description, or null if the nanopublication declares none
+     */
+    static Literal getDeclaredDescription(Nanopub nanopub, String resourceId) {
+        Literal description = null;
+        int bestRank = Integer.MAX_VALUE;
+        for (Statement st : nanopub.getAssertion()) {
+            if (!st.getSubject().stringValue().equals(resourceId) || !(st.getObject() instanceof Literal literal)
+                    || literal.stringValue().isBlank()) {
+                continue;
+            }
+            int predicateRank;
+            if (st.getPredicate().equals(DCTERMS.DESCRIPTION)) {
+                predicateRank = 0;
+            } else if (isSchemaDescription(st.getPredicate())) {
+                predicateRank = 1;
+            } else {
+                continue;
+            }
+            int rank = predicateRank * 3 + languageRank(literal);
+            if (rank < bestRank) {
+                description = literal;
+                bestRank = rank;
+            }
+        }
+        return description;
+    }
+
+    /**
+     * Whether the given predicate is schema.org's {@code description}, in either of its
+     * spellings.
+     */
+    private static boolean isSchemaDescription(IRI predicate) {
+        String p = predicate.stringValue();
+        return p.equals("http://schema.org/description") || p.equals("https://schema.org/description");
+    }
+
+    /**
+     * The lead under a part page's heading: the description the part's definition declares,
+     * as HTML where it is HTML and as plain text otherwise, or nothing where it declares none.
+     *
+     * @param markupId    the component id
+     * @param description the declared description, or null
+     * @return the component, hidden where there is no description
+     */
+    static Label descriptionLead(String markupId, Literal description) {
+        if (description == null) {
+            return (Label) new Label(markupId).setVisible(false);
+        }
+        String text = description.stringValue();
+        if (Utils.isHtmlLiteral(description) || Utils.looksLikeHtml(text)) {
+            return (Label) new Label(markupId, Utils.sanitizeHtml(text)).setEscapeModelStrings(false);
+        }
+        Label lead = new Label(markupId, text);
+        lead.add(new AttributeAppender("class", " plain-text"));
+        return lead;
     }
 
     /**
@@ -503,6 +569,11 @@ public class ResourcePartPage extends NanodashPage {
         add(PageTitleMenu.forResource("titlemenu", resourceWithProfile));
         add(new ExternalLinkWithActionsPanel("id", Model.of(id), Model.of(label), nanopubId == null ? Values.iri(id) : Values.iri(nanopubId)));
         add(OwnPageLink.of("ownpagelink", id, label, resourceWithProfile));
+        // What the part is, in its definition's own words, leads into the page: a docs topic
+        // says here what its paragraphs below cover. It is also what search results show.
+        Literal description = definition == null ? null : getDeclaredDescription(definition, id);
+        add(descriptionLead("description", description));
+        if (description != null) setMetaDescription(description.stringValue());
 
         final String nanopubRef = partDefinition.nanopubRef();
         WebMarkupContainer contentContainer = new WebMarkupContainer("contentContainer");
