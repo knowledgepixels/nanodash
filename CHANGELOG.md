@@ -1,3 +1,33 @@
+## [5.27.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.26.0...nanodash-5.27.0) (2026-12-16)
+
+### Features
+
+* **forms:** keep the format a text field asks for in view while typing ([c8b0610](https://github.com/knowledgepixels/nanodash/commit/c8b0610ae53656e833c3b2d5c515124d88270d25))
+* **forms:** pick the datatype of a literal whose placeholder lists several ([1b197e8](https://github.com/knowledgepixels/nanodash/commit/1b197e82c2eddd870e051c93cb01c240fee2e899)), closes [Nanopublication/nanopub-java#270](https://github.com/Nanopublication/nanopub-java/issues/270)
+* **parts:** lead a part page with the description its definition declares ([950c8a6](https://github.com/knowledgepixels/nanodash/commit/950c8a61cb283c193fc161072247f31f22be19f0))
+* **views:** set paragraph views in a readable column, with their contents beside ([e4d5e1a](https://github.com/knowledgepixels/nanodash/commit/e4d5e1a8f77db55db68b779f87299f2b2ad1e1b9))
+
+### Dependency updates
+
+* **core-deps:** update dependency org.nanopub:nanopub to v1.104.0 ([446a3fe](https://github.com/knowledgepixels/nanodash/commit/446a3fe1c71034fe7a6e6530a120f2ba012ab603)), closes [Nanopublication/nanopub-java#270](https://github.com/Nanopublication/nanopub-java/issues/270)
+
+### Bug Fixes
+
+* **parts:** keep a part's definition to the resource it is shown under ([82134d8](https://github.com/knowledgepixels/nanodash/commit/82134d86ccd32dab2c0ebae4be06c22cc50b24fe))
+* **views:** keep page-filled parameters out of the form on the results page ([3f2664a](https://github.com/knowledgepixels/nanodash/commit/3f2664afd40db1968d83503815b1c695ba630390))
+
+### Documentation
+
+* **forms:** the datatype picker needs nanopub-java 1.104.0 ([4bd59a1](https://github.com/knowledgepixels/nanodash/commit/4bd59a15fa018a1c433e426ded1e21d2994c8d3b))
+
+### Build and continuous integration
+
+* **deps:** update dependency node to v24.24.0 ([ea5c780](https://github.com/knowledgepixels/nanodash/commit/ea5c780bd7bb101ff857feabdd696df8f57341e6))
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([38e2173](https://github.com/knowledgepixels/nanodash/commit/38e2173009bfe0c4e62ab8ae340ac6100861269e))
+
 ## [5.26.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.25.1...nanodash-5.26.0) (2026-12-09)
 
 ### Features
