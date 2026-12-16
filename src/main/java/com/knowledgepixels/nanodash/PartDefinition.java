@@ -4,6 +4,8 @@ import com.knowledgepixels.nanodash.domain.AbstractResourceWithProfile;
 import com.knowledgepixels.nanodash.domain.IndividualAgent;
 import com.knowledgepixels.nanodash.domain.Space;
 import com.knowledgepixels.nanodash.domain.User;
+import com.knowledgepixels.nanodash.repository.MaintainedResourceRepository;
+import com.knowledgepixels.nanodash.repository.SpaceRepository;
 import com.knowledgepixels.nanodash.vocabulary.KPXL_TERMS;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Statement;
@@ -26,6 +28,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -37,7 +41,9 @@ import java.util.regex.Pattern;
  * <b>The owning resource's rule comes first</b>, unchanged: the newest definition signed by a
  * role-holder of the owning space at its {@code gen:hasPartDefinitionTier} or above (every
  * role-holder when it declares none), or by the owning user on a user page
- * ({@link ViewDataFetcher#partDefinitionPubkeys}).
+ * ({@link ViewDataFetcher#partDefinitionPubkeys}). A newest definition that places the part
+ * in another space or maintained resource gives way to the newest that does not, since the
+ * same role-holders may define the same IRI as a part of several resources ({@link #choose}).
  * <p>
  * <b>A view display can lower the bar for itself</b> with a {@code gen:hasPartDefinitionTier}
  * of its own; a tier at or above the owning resource's has no effect, so a display can only
@@ -154,7 +160,7 @@ public record PartDefinition(String nanopubId, Nanopub nanopub, int signerRank, 
         // all: where the role-holders or their keys cannot be read right now, nobody's
         // nanopublication counts rather than everybody's.
         PartDefinition definition = baseKeys.isEmpty() ? null
-                : lookup(ViewDataFetcher.partDefinitionQueryRef(partId, baseKeys), baseKeys, baseKeyRank, space, contextId);
+                : lookup(ViewDataFetcher.partDefinitionQueryRef(partId, baseKeys), baseKeys, baseKeyRank, space, partId, contextId);
         if (definition != null) {
             return definition;
         }
@@ -163,7 +169,7 @@ public record PartDefinition(String nanopubId, Nanopub nanopub, int signerRank, 
         for (int rank : declaredRanksBelow(displays, baseRank)) {
             List<String> keys = keysBelow(rank, space, baseKeyRank);
             if (!keys.isEmpty()) {
-                definition = lookup(ViewDataFetcher.partDefinitionQueryRef(partId, keys), keys, keyRank(rank, space), space, contextId);
+                definition = lookup(ViewDataFetcher.partDefinitionQueryRef(partId, keys), keys, keyRank(rank, space), space, partId, contextId);
                 if (definition != null && isAcceptedByADisplay(definition, partId, resource, displays, baseRank)) {
                     return definition;
                 }
@@ -317,20 +323,119 @@ public record PartDefinition(String nanopubId, Nanopub nanopub, int signerRank, 
     }
 
     /**
-     * The newest definition among the given keys. Whoever signed it holds one of them, so its
+     * The definition among the given keys: the newest, unless it places the part elsewhere
+     * ({@link #choose}). Whoever signed it holds one of them, so its
      * signer ranks at least {@code keyRank} even where the nanopub or the key mapping cannot be
      * read right now: a passing failure must not hide the displays that rank qualifies for.
      * The keys must not be empty, which the query would take as no restriction.
      */
-    private static PartDefinition lookup(QueryRef queryRef, List<String> keys, int keyRank, Space space, String contextId) {
+    private static PartDefinition lookup(QueryRef queryRef, List<String> keys, int keyRank, Space space, String partId, String contextId) {
         ApiResponse response = ApiCache.retrieveResponseSync(queryRef, false);
         if (response == null || response.getData().isEmpty()) {
             return null;
         }
-        String nanopubId = response.getData().iterator().next().get("np");
-        Nanopub nanopub = Utils.getAsNanopub(nanopubId);
-        int rank = Math.max(keyRank, signerRank(nanopub, space, contextId));
-        return new PartDefinition(nanopubId, nanopub, rank, keys);
+        List<String> nanopubIds = new ArrayList<>();
+        for (ApiResponseEntry row : response.getData()) {
+            String nanopubId = row.get("np");
+            if (nanopubId != null && !nanopubIds.contains(nanopubId)) nanopubIds.add(nanopubId);
+        }
+        if (nanopubIds.isEmpty()) {
+            return null;
+        }
+        Choice choice = choose(nanopubIds, partId, contextId, Utils::getAsNanopub, PartDefinition::isSpaceOrMaintainedResource);
+        int rank = Math.max(keyRank, signerRank(choice.nanopub(), space, contextId));
+        // Where a newer definition was passed over, a query resolving the definition itself
+        // (the part Info view) is given only the chosen one's signer's key, so that it cannot
+        // describe the definition passed over in its stead.
+        List<String> definitionKeys = keys;
+        if (choice.index() > 0) {
+            String pubkeyHash = pubkeyHash(choice.nanopub());
+            if (pubkeyHash != null) definitionKeys = List.of(pubkeyHash);
+        }
+        return new PartDefinition(choice.nanopubId(), choice.nanopub(), rank, definitionKeys);
+    }
+
+    /**
+     * The most definitions of one part looked through for one that does not place the part
+     * elsewhere; past them, the newest stands.
+     */
+    static final int MAX_CANDIDATES = 10;
+
+    /**
+     * A definition chosen among those found for a part.
+     *
+     * @param index     its position among them, newest first
+     * @param nanopubId the defining nanopublication's id
+     * @param nanopub   the defining nanopublication, or null if it cannot be read right now
+     */
+    record Choice(int index, String nanopubId, Nanopub nanopub) {
+    }
+
+    /**
+     * Which of the definitions found for a part among the owning resource's keys defines it
+     * there: the newest, unless it places the part in another space or maintained resource
+     * (see {@link #placesElsewhere}); then the newest that does not, if there is one.
+     * <p>
+     * The keys are those of a whole space, and a space may maintain several resources whose
+     * parts overlap: the nanopublication space's docs have a topic for each class of the
+     * nanopublication ontology, which the space also maintains, and the newer definition of
+     * that class, as part of the ontology, would otherwise make the docs' topic page show the
+     * ontology's class, with the ontology inserted into the breadcrumb as a part of the docs.
+     *
+     * @param nanopubIds                  the defining nanopublications found, newest first; not empty
+     * @param partId                      the part IRI
+     * @param contextId                   the owning resource's IRI
+     * @param load                        reads a nanopublication, or returns null if it cannot
+     * @param isSpaceOrMaintainedResource tells whether an IRI names a space or a maintained resource
+     * @return the chosen definition
+     */
+    static Choice choose(List<String> nanopubIds, String partId, String contextId, Function<String, Nanopub> load,
+                         Predicate<String> isSpaceOrMaintainedResource) {
+        Nanopub newest = load.apply(nanopubIds.get(0));
+        if (placesElsewhere(newest, partId, contextId, isSpaceOrMaintainedResource)) {
+            for (int i = 1; i < nanopubIds.size() && i < MAX_CANDIDATES; i++) {
+                Nanopub nanopub = load.apply(nanopubIds.get(i));
+                // One that cannot be read now cannot be told apart, so it is not taken over the newest.
+                if (nanopub != null && !placesElsewhere(nanopub, partId, contextId, isSpaceOrMaintainedResource)) {
+                    return new Choice(i, nanopubIds.get(i), nanopub);
+                }
+            }
+        }
+        return new Choice(0, nanopubIds.get(0), newest);
+    }
+
+    /**
+     * Whether a definition places the part in a space or maintained resource other than the
+     * owning one: it links the part to one, with whatever predicate, and not to the owning
+     * resource as well.
+     *
+     * @param nanopub                     the defining nanopublication, or null
+     * @param partId                      the part IRI
+     * @param contextId                   the owning resource's IRI
+     * @param isSpaceOrMaintainedResource tells whether an IRI names a space or a maintained resource
+     * @return true if the definition places the part elsewhere only
+     */
+    static boolean placesElsewhere(Nanopub nanopub, String partId, String contextId, Predicate<String> isSpaceOrMaintainedResource) {
+        if (nanopub == null) return false;
+        boolean elsewhere = false;
+        for (Statement st : nanopub.getAssertion()) {
+            if (!st.getSubject().stringValue().equals(partId) || !(st.getObject() instanceof IRI object)) continue;
+            String objectId = object.stringValue();
+            if (objectId.equals(contextId)) return false;
+            if (!objectId.equals(partId) && isSpaceOrMaintainedResource.test(objectId)) elsewhere = true;
+        }
+        return elsewhere;
+    }
+
+    /**
+     * Whether the given IRI names a space or a maintained resource: a resource with a page of
+     * its own, which is never a part of another.
+     *
+     * @param id the IRI
+     * @return true if a space or maintained resource has this IRI
+     */
+    public static boolean isSpaceOrMaintainedResource(String id) {
+        return SpaceRepository.get().findById(id) != null || MaintainedResourceRepository.get().findById(id) != null;
     }
 
     /**
