@@ -6,11 +6,14 @@ import com.knowledgepixels.nanodash.NavigationContext;
 import com.knowledgepixels.nanodash.QueryResult;
 import com.knowledgepixels.nanodash.QueryResultDataProvider;
 import com.knowledgepixels.nanodash.Utils;
+import com.knowledgepixels.nanodash.ViewAnchors;
 import com.knowledgepixels.nanodash.ViewDisplay;
 import com.knowledgepixels.nanodash.component.menu.EntryActionMenu;
 import com.knowledgepixels.nanodash.page.ExplorePage;
+import org.apache.wicket.AttributeModifier;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.behavior.AttributeAppender;
+import org.apache.wicket.markup.html.TransparentWebMarkupContainer;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.form.TextField;
@@ -25,16 +28,32 @@ import org.nanopub.extra.services.ApiResponseEntry;
 import org.nanopub.extra.services.QueryRef;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Component for displaying query results in a list format.
  */
 public class QueryResultPlainParagraph extends QueryResult {
 
+    /**
+     * The fewest titled paragraphs a view lists in an "On this page" contents beside them:
+     * fewer are taken in at a glance.
+     */
+    static final int MIN_CONTENTS_ENTRIES = 4;
+
     private FilteredQueryResultDataProvider filteredDataProvider;
     private Model<String> filterModel = Model.of("");
     private WebMarkupContainer paragraphsContainer;
+    private WebMarkupContainer contents;
+
+    /**
+     * What the anchors of this view's paragraphs start with: the slug of the view's title,
+     * as its own section anchor has it before being made unique on the page (see
+     * {@link ViewAnchors}).
+     */
+    private final String anchorPrefix;
 
     /**
      * Constructor for QueryResultList.
@@ -53,6 +72,18 @@ public class QueryResultPlainParagraph extends QueryResult {
         }
         add(new Label("label", label).setVisible(label != null && !label.isEmpty()));
         setOutputMarkupId(true);
+        String viewSlug = ViewAnchors.slugify(label);
+        anchorPrefix = viewSlug.isEmpty() ? "section" : viewSlug;
+
+        // The paragraphs are set in a column of readable width, and where there are enough
+        // of them, their titles are listed beside it, wherever the panel is wide enough to
+        // hold both (see .paragraph-view in style.css). Decided on all the paragraphs, so
+        // that filtering them does not change the layout under the reader.
+        TransparentWebMarkupContainer layout = new TransparentWebMarkupContainer("layout");
+        if (paragraphAnchors(anchorPrefix, response.getData()).stream().filter(a -> a != null).count() >= MIN_CONTENTS_ENTRIES) {
+            layout.add(AttributeAppender.append("class", "has-contents"));
+        }
+        add(layout);
 
         TextField<String> filterField = new TextField<>("filter", filterModel);
         filterField.setOutputMarkupId(true);
@@ -62,7 +93,8 @@ public class QueryResultPlainParagraph extends QueryResult {
                 if (filteredDataProvider != null && paragraphsContainer != null) {
                     filteredDataProvider.setFilterText(filterModel.getObject());
                     paragraphsContainer.addOrReplace(buildParagraphsView());
-                    target.add(paragraphsContainer);
+                    contents.addOrReplace(buildContentsView());
+                    target.add(paragraphsContainer, contents);
                 }
             }
         });
@@ -87,12 +119,84 @@ public class QueryResultPlainParagraph extends QueryResult {
             }
         });
         add(paragraphsContainer);
+
+        contents = new WebMarkupContainer("contents") {
+            @Override
+            protected void onConfigure() {
+                super.onConfigure();
+                setVisible(paragraphAnchors(anchorPrefix, response.getData()).stream().filter(a -> a != null).count() >= MIN_CONTENTS_ENTRIES
+                        && !filteredDataProvider.getFilteredData().isEmpty());
+            }
+        };
+        contents.setOutputMarkupPlaceholderTag(true);
+        contents.add(buildContentsView());
+        add(contents);
+    }
+
+    /**
+     * The fragment identifier of each of the given paragraphs, in order, or null for one
+     * without a title, which has no heading to jump to. An anchor joins the view's prefix
+     * and a slug of the paragraph's title with a double hyphen, which no slug contains, so
+     * it can never equal the anchor of a view section or of the page chrome; repeated
+     * titles within the view are numbered on, as repeated view titles are.
+     *
+     * @param prefix     what the anchors start with
+     * @param paragraphs the paragraphs, as the query returned them
+     * @return one anchor or null per paragraph
+     */
+    static List<String> paragraphAnchors(String prefix, List<ApiResponseEntry> paragraphs) {
+        Set<String> used = new HashSet<>();
+        List<String> anchors = new ArrayList<>(paragraphs.size());
+        for (ApiResponseEntry paragraph : paragraphs) {
+            String slug = ViewAnchors.slugify(paragraph.get("title"));
+            if (slug.isEmpty()) {
+                anchors.add(null);
+                continue;
+            }
+            String base = prefix + "--" + slug;
+            String anchor = base;
+            int n = 2;
+            while (!used.add(anchor)) {
+                anchor = base + "-" + n++;
+            }
+            anchors.add(anchor);
+        }
+        return anchors;
+    }
+
+    /**
+     * The "On this page" entries: a link to each titled paragraph shown.
+     */
+    private ListView<ApiResponseEntry> buildContentsView() {
+        List<ApiResponseEntry> shown = filteredDataProvider.getFilteredData();
+        List<String> anchors = paragraphAnchors(anchorPrefix, shown);
+        List<ApiResponseEntry> titled = new ArrayList<>();
+        List<String> titledAnchors = new ArrayList<>();
+        for (int i = 0; i < shown.size(); i++) {
+            if (anchors.get(i) != null) {
+                titled.add(shown.get(i));
+                titledAnchors.add(anchors.get(i));
+            }
+        }
+        return new ListView<>("entries", titled) {
+            @Override
+            protected void populateItem(ListItem<ApiResponseEntry> item) {
+                item.add(AttributeModifier.replace("href", "#" + titledAnchors.get(item.getIndex())));
+                item.add(new Label("title", item.getModelObject().get("title")));
+            }
+        };
     }
 
     private ListView<ApiResponseEntry> buildParagraphsView() {
-        return new ListView<>("paragraphs", filteredDataProvider.getFilteredData()) {
+        List<ApiResponseEntry> shown = filteredDataProvider.getFilteredData();
+        List<String> anchors = paragraphAnchors(anchorPrefix, shown);
+        return new ListView<>("paragraphs", shown) {
             @Override
             protected void populateItem(ListItem<ApiResponseEntry> item) {
+                // The target of its entry in the contents, and a link to the paragraph
+                // within the page (nanodash.js scrolls to it once the view has loaded).
+                String anchor = anchors.get(item.getIndex());
+                if (anchor != null) item.add(AttributeModifier.replace("id", anchor));
                 String title = item.getModelObject().get("title");
                 boolean hasTitle = title != null && !title.isBlank();
                 // A row whose query names the paragraph's own IRI (a "paragraph" column)
