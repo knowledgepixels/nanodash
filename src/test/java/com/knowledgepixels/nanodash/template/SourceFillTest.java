@@ -25,9 +25,12 @@ import org.nanopub.templates.Template;
 import org.nanopub.vocabulary.NPX;
 import org.nanopub.vocabulary.NTEMPLATE;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -163,7 +166,81 @@ class SourceFillTest {
                 "the nanopublication the form makes must spell the IRI as the source does");
     }
 
+    // A relation whose possible values include the fixed predicate of a later statement must not
+    // take the triple of that statement (Nanopublication/nanopub-java#278).
+    @Test
+    void aRelationLeavesTheTripleOfALaterStatementToIt() throws Exception {
+        mockRelationTemplate();
+        Nanopub source = source(relation("disputes", "target"), relation("replyTo", "target"), relation("cites", "evidence"));
+        TemplateContext context = newContext(FillMode.SUPERSEDE, source, Map.of());
+        assertEquals(List.of(), new SourceFill(source, FillMode.SUPERSEDE, null).fillAssertion(context));
+        context.initStatements();
+        context.finalizeStatements();
+
+        assertEquals("http://example.com/disputes", valueOf(context, "relation"));
+        assertEquals("http://example.com/target", valueOf(context, "target"));
+        assertEquals("http://example.com/evidence", valueOf(context, "evidence"));
+        assertEquals(triples(source.getAssertion()), triples(TestFill.assertion(context)));
+
+        // The view of the nanopublication has a place for each triple too.
+        TemplateContext view = new TemplateContext(ContextType.ASSERTION, TEMPLATE_URI, "statement", source);
+        assertEquals(List.of(), new ViewFill(source).fillAssertion(view));
+    }
+
+    @Test
+    void aNewVersionDoesNotSayMoreThanTheSourceWhereARelationCouldTakeATriple() throws Exception {
+        // Read as the relation to a target, this would be published with a "replyTo" as well.
+        mockRelationTemplate();
+        Nanopub source = source(relation("cites", "evidence"));
+        TemplateContext context = fill(source, FillMode.SUPERSEDE, Map.of());
+
+        assertEquals("http://example.com/evidence", valueOf(context, "evidence"));
+        assertEquals(triples(source.getAssertion()), triples(TestFill.assertion(context)));
+    }
+
     // ---------- fixtures ----------
+
+    private static Statement relation(String relation, String object) {
+        return vf.createStatement(SUBJECT, vf.createIRI("http://example.com/" + relation), vf.createIRI("http://example.com/" + object));
+    }
+
+    private static Set<String> triples(Collection<Statement> statements) {
+        Set<String> triples = new TreeSet<>();
+        for (Statement st : statements) triples.add(st.getSubject() + " " + st.getPredicate() + " " + st.getObject());
+        return triples;
+    }
+
+    // SUBJECT ?relation ?target, where the relation is "cites" or "disputes"; SUBJECT replyTo
+    // ?target; SUBJECT cites ?evidence, all three optional; and SUBJECT rdfs:label ?title.
+    private void mockRelationTemplate() throws Exception {
+        NanopubCreator creator = templateCreator();
+        IRI relation = vf.createIRI(TEMPLATE_URI + "/relation");
+        IRI target = vf.createIRI(TEMPLATE_URI + "/target");
+        IRI evidence = vf.createIRI(TEMPLATE_URI + "/evidence");
+        IRI cites = vf.createIRI("http://example.com/cites");
+        addOptionalStatement(creator, "st1", relation, target);
+        addOptionalStatement(creator, "st1b", vf.createIRI("http://example.com/replyTo"), target);
+        addOptionalStatement(creator, "st1c", cites, evidence);
+        creator.addAssertionStatement(relation, RDF.TYPE, NTEMPLATE.RESTRICTED_CHOICE_PLACEHOLDER);
+        creator.addAssertionStatement(relation, NTEMPLATE.POSSIBLE_VALUE, cites);
+        creator.addAssertionStatement(relation, NTEMPLATE.POSSIBLE_VALUE, vf.createIRI("http://example.com/disputes"));
+        creator.addAssertionStatement(target, RDF.TYPE, NTEMPLATE.URI_PLACEHOLDER);
+        creator.addAssertionStatement(evidence, RDF.TYPE, NTEMPLATE.URI_PLACEHOLDER);
+        for (IRI placeholder : List.of(relation, target, evidence)) {
+            creator.addAssertionStatement(placeholder, RDFS.LABEL, vf.createLiteral(Utils.getUriPostfix(placeholder)));
+        }
+        addTitleStatement(creator, SUBJECT);
+        register(creator);
+    }
+
+    private static void addOptionalStatement(NanopubCreator creator, String name, IRI predicate, IRI object) throws Exception {
+        IRI st = vf.createIRI(TEMPLATE_URI + "/" + name);
+        creator.addAssertionStatement(creator.getAssertionUri(), NTEMPLATE.HAS_STATEMENT, st);
+        creator.addAssertionStatement(st, RDF.TYPE, NTEMPLATE.OPTIONAL_STATEMENT);
+        creator.addAssertionStatement(st, RDF.SUBJECT, SUBJECT);
+        creator.addAssertionStatement(st, RDF.PREDICATE, predicate);
+        creator.addAssertionStatement(st, RDF.OBJECT, object);
+    }
 
     private static TemplateContext newContext(FillMode mode, Nanopub source, Map<String, String> params) {
         TemplateContext context = new TemplateContext(ContextType.ASSERTION, TEMPLATE_URI, "statement", (String) null);
