@@ -115,6 +115,14 @@ public class QueryPage extends NanodashPage {
         add(new ExternalLink("openapi-this", "https://query.knowledgepixels.com/openapi/?url=spec/" + id));
         add(new ExternalLink("openapi-latest", "https://query.knowledgepixels.com/openapi/?url=spec/" + id + "%3Fapi-version=latest"));
         add(new Label("querydesc", q.getDescription()));
+        // This page shows exactly the version it is asked for. Where the governing space of
+        // the query has moved on, e.g. for a query that a space pinned at an earlier version,
+        // the page points to the version that is in use now.
+        GrlcQuery governed = q.getGovernedVersion();
+        WebMarkupContainer newerVersion = new WebMarkupContainer("newerversion");
+        newerVersion.setVisible(!governed.getQueryId().equals(q.getQueryId()));
+        newerVersion.add(new BookmarkablePageLink<Void>("newerversion-link", QueryPage.class, new PageParameters().set("id", governed.getQueryId())));
+        add(newerVersion);
 
         form = new Form<Void>("form") {
 

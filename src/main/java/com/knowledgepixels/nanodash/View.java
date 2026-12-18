@@ -494,6 +494,7 @@ public class View implements Serializable {
     private String description;
     private GrlcQuery query;
     private Set<IRI> pinnedRoles;
+    private String pinnedRolesQueryId;
     private String queryField = "resource";
     private Integer pageSize;
     private Integer displayWidth;
@@ -715,12 +716,16 @@ public class View implements Serializable {
     }
 
     /**
-     * Gets the GrlcQuery associated with the View.
+     * Gets the GrlcQuery associated with the View. A query that declares space-based
+     * governance is given at the version its governing space currently vouches for
+     * ({@link GrlcQuery#getGovernedVersion()}), so that a new version of such a query reaches
+     * the views that refer to it. Any other query is given at exactly the version the view
+     * names.
      *
      * @return the GrlcQuery associated with the View, or null for a header view
      */
     public GrlcQuery getQuery() {
-        return query;
+        return query == null ? null : query.getGovernedVersion();
     }
 
     /**
@@ -731,8 +736,13 @@ public class View implements Serializable {
      * @return the role IRIs the query names, empty when it names none or cannot be read
      */
     public Set<IRI> getPinnedRoles() {
-        if (pinnedRoles == null) {
-            pinnedRoles = query == null ? Set.of() : rolesPinnedBy(query.getSparql());
+        // Read from the version of the query that is in use, and again when a governed
+        // query has moved to another version.
+        GrlcQuery current = getQuery();
+        String currentId = current == null ? "" : current.getQueryId();
+        if (pinnedRoles == null || !currentId.equals(pinnedRolesQueryId)) {
+            pinnedRoles = current == null ? Set.of() : rolesPinnedBy(current.getSparql());
+            pinnedRolesQueryId = currentId;
         }
         return pinnedRoles;
     }
@@ -946,7 +956,9 @@ public class View implements Serializable {
      * to load)
      */
     public GrlcQuery getFillQueryForAction(IRI actionIri) {
-        return actionFillQueryMap.get(actionIri);
+        GrlcQuery fillQuery = actionFillQueryMap.get(actionIri);
+        // A governed fill query floats to its governed version, as the query of the view does.
+        return fillQuery == null ? null : fillQuery.getGovernedVersion();
     }
 
     /**

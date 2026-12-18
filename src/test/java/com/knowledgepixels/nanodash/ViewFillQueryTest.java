@@ -43,6 +43,9 @@ public class ViewFillQueryTest {
         when(viewQuery.getQueryId()).thenReturn("RAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq/list-presentations");
         GrlcQuery fillQuery = mock(GrlcQuery.class);
         when(fillQuery.getQueryId()).thenReturn(FILL_QUERY_ID);
+        // Neither query declares governance, so each stands for itself.
+        when(viewQuery.getGovernedVersion()).thenReturn(viewQuery);
+        when(fillQuery.getGovernedVersion()).thenReturn(fillQuery);
         grlc.when(() -> GrlcQuery.get(VIEW_QUERY)).thenReturn(viewQuery);
         grlc.when(() -> GrlcQuery.get(FILL_QUERY)).thenReturn(fillQuery);
         Template template = mock(Template.class);
