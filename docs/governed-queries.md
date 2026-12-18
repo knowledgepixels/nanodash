@@ -2,7 +2,7 @@
 
 **Status:** implemented ([#829](https://github.com/knowledgepixels/nanodash/issues/829)). The
 template "Defining a grlc query" has the two optional statements below since the version
-`RAJADX5m-lijnXFvD9bAU5S3h8ItrsJD-yzMQnBrHi7fE` (fields `versionOf` and `governingSpace`).
+`RAazWBq3v_A9Fj87URLk60WiWA9k1fLs5hdKhUbaC5RB0` (fields `versionOf` and `governingSpace`).
 
 A reference to a query names one nanopublication. Without governance it stays at that
 nanopublication, so a corrected query means a new version of every view that refers to it.
