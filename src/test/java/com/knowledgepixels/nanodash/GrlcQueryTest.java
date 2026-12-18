@@ -3,18 +3,22 @@ package com.knowledgepixels.nanodash;
 import com.knowledgepixels.nanodash.component.QueryParamField;
 import com.knowledgepixels.nanodash.page.ErrorPage;
 import com.knowledgepixels.nanodash.utils.TestUtils;
+import com.knowledgepixels.nanodash.vocabulary.KPXL_TERMS;
 import org.eclipse.rdf4j.model.IRI;
+import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.nanopub.*;
+import org.nanopub.extra.services.GovernedVersions;
 import org.nanopub.extra.services.QueryRef;
 import org.nanopub.testsuite.NanopubTestSuite;
 import org.nanopub.testsuite.TestSuiteCategory;
 import org.nanopub.testsuite.TestSuiteEntry;
 import org.nanopub.vocabulary.KPXL_GRLC;
+import org.nanopub.vocabulary.NPX;
 
 import java.io.IOException;
 import java.util.List;
@@ -183,6 +187,136 @@ class GrlcQueryTest {
         TestUtils.fillProvenanceGraph(creator);
         TestUtils.fillPubInfoGraph(creator);
         return creator.finalizeNanopub();
+    }
+
+    private static final String V1_ID = "RA" + "1".repeat(43);
+    private static final String V2_ID = "RA" + "2".repeat(43);
+    private static final String V1_URI = "https://w3id.org/np/" + V1_ID;
+    private static final String V2_URI = "https://w3id.org/np/" + V2_ID;
+    private static final IRI QUERY_IDENTITY = iri(V1_URI + "/query");
+    private static final IRI GOVERNING_SPACE = iri("https://w3id.org/spaces/example");
+
+    /**
+     * A query version that declares space-based governance: the query node keeps its
+     * descriptive name, so that the query ID stays readable, and points to a
+     * version-independent IRI with another name.
+     */
+    private static Nanopub governedQueryNanopub(String npUri, String sparql) throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        NanopubCreator creator = TestUtils.getNanopubCreator(npUri);
+        IRI queryUri = iri(npUri + "/" + QUERY_SUFFIX);
+        creator.addAssertionStatement(queryUri, RDF.TYPE, KPXL_GRLC.GRLC_QUERY);
+        creator.addAssertionStatement(queryUri, KPXL_GRLC.SPARQL, literal(sparql));
+        creator.addAssertionStatement(queryUri, KPXL_GRLC.ENDPOINT, iri(ENDPOINT));
+        creator.addAssertionStatement(queryUri, DCTERMS.IS_VERSION_OF, QUERY_IDENTITY);
+        creator.addAssertionStatement(queryUri, KPXL_TERMS.GOVERNED_BY, GOVERNING_SPACE);
+        TestUtils.fillProvenanceGraph(creator);
+        TestUtils.fillPubInfoGraph(creator);
+        creator.addPubinfoStatement(NPX.EMBEDS, queryUri);
+        return creator.finalizeNanopub();
+    }
+
+    // A query that says nothing about governance is used at exactly the version referred to,
+    // and nothing is looked up for it.
+    @Test
+    void ungovernedQueryStaysAtItsVersion() {
+        try (MockedStatic<CachedGovernedVersions> versions = mockStatic(CachedGovernedVersions.class)) {
+            GrlcQuery query = GrlcQuery.get(NANOPUB_URI);
+            assertFalse(query.isSpaceGoverned());
+            assertSame(query, query.getGovernedVersion());
+            assertSame(query, GrlcQuery.getGoverned(NANOPUB_URI));
+            versions.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void governedQueryMovesToTheVersionOfItsSpace() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub v1 = governedQueryNanopub(V1_URI, "select ?a where { ?a ?b ?c }");
+        Nanopub v2 = governedQueryNanopub(V2_URI, "select ?a ?b where { ?a ?b ?c }");
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class);
+             MockedStatic<CachedGovernedVersions> versions = mockStatic(CachedGovernedVersions.class)) {
+            utilsMock.when(() -> Utils.getNanopub(V1_ID)).thenReturn(v1);
+            utilsMock.when(() -> Utils.getNanopub(V2_ID)).thenReturn(v2);
+            versions.when(() -> CachedGovernedVersions.resolve(v1))
+                    .thenReturn(new GovernedVersions.Resolution(V2_URI, V2_URI + "/" + QUERY_SUFFIX));
+
+            GrlcQuery pinned = GrlcQuery.get(V1_ID + "/" + QUERY_SUFFIX);
+            assertTrue(pinned.isSpaceGoverned());
+            // The reference itself stays where it is: showing or running one exact version
+            // has to remain possible.
+            assertEquals(V1_ID + "/" + QUERY_SUFFIX, pinned.getQueryId());
+
+            GrlcQuery governed = pinned.getGovernedVersion();
+            assertEquals(V2_ID + "/" + QUERY_SUFFIX, governed.getQueryId());
+            assertTrue(governed.getSparql().contains("?a ?b where"));
+            assertSame(governed, GrlcQuery.getGoverned(V1_URI + "/" + QUERY_SUFFIX));
+        }
+    }
+
+    // The resolution names only a nanopublication when the newer version is reached along a
+    // supersedes chain.
+    @Test
+    void governedQueryMovesToAVersionNamedByItsNanopublication() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub v1 = governedQueryNanopub(V1_URI, "select ?a where { ?a ?b ?c }");
+        Nanopub v2 = governedQueryNanopub(V2_URI, "select ?a ?b where { ?a ?b ?c }");
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class);
+             MockedStatic<CachedGovernedVersions> versions = mockStatic(CachedGovernedVersions.class)) {
+            utilsMock.when(() -> Utils.getNanopub(V1_ID)).thenReturn(v1);
+            utilsMock.when(() -> Utils.getNanopub(V2_ID)).thenReturn(v2);
+            versions.when(() -> CachedGovernedVersions.resolve(v1))
+                    .thenReturn(new GovernedVersions.Resolution(V2_URI, null));
+
+            assertEquals(V2_ID + "/" + QUERY_SUFFIX, GrlcQuery.getGoverned(V1_URI).getQueryId());
+        }
+    }
+
+    @Test
+    void governedQueryStaysWhereNothingNewerApplies() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub v1 = governedQueryNanopub(V1_URI, "select ?a where { ?a ?b ?c }");
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class);
+             MockedStatic<CachedGovernedVersions> versions = mockStatic(CachedGovernedVersions.class)) {
+            utilsMock.when(() -> Utils.getNanopub(V1_ID)).thenReturn(v1);
+            versions.when(() -> CachedGovernedVersions.resolve(v1))
+                    .thenReturn(new GovernedVersions.Resolution(V1_URI, V1_URI + "/" + QUERY_SUFFIX));
+
+            GrlcQuery pinned = GrlcQuery.get(V1_URI);
+            assertSame(pinned, pinned.getGovernedVersion());
+        }
+    }
+
+    // A lookup that fails, or a newer version that is no query, must not take the query
+    // away: the version referred to is then the one to use.
+    @Test
+    void governedQueryStaysWhenTheLookupFails() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub v1 = governedQueryNanopub(V1_URI, "select ?a where { ?a ?b ?c }");
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class);
+             MockedStatic<CachedGovernedVersions> versions = mockStatic(CachedGovernedVersions.class)) {
+            utilsMock.when(() -> Utils.getNanopub(V1_ID)).thenReturn(v1);
+            versions.when(() -> CachedGovernedVersions.resolve(v1)).thenThrow(new RuntimeException("no answer"));
+
+            GrlcQuery pinned = GrlcQuery.get(V1_URI);
+            assertSame(pinned, pinned.getGovernedVersion());
+        }
+    }
+
+    @Test
+    void governedQueryStaysWhenTheNewerVersionIsNoQuery() throws MalformedNanopubException, NanopubAlreadyFinalizedException {
+        Nanopub v1 = governedQueryNanopub(V1_URI, "select ?a where { ?a ?b ?c }");
+        Nanopub other = TestUtils.createNanopub(V2_URI);
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class);
+             MockedStatic<CachedGovernedVersions> versions = mockStatic(CachedGovernedVersions.class)) {
+            utilsMock.when(() -> Utils.getNanopub(V1_ID)).thenReturn(v1);
+            utilsMock.when(() -> Utils.getNanopub(V2_ID)).thenReturn(other);
+            versions.when(() -> CachedGovernedVersions.resolve(v1))
+                    .thenReturn(new GovernedVersions.Resolution(V2_URI, null));
+
+            GrlcQuery pinned = GrlcQuery.get(V1_URI);
+            assertSame(pinned, pinned.getGovernedVersion());
+        }
+    }
+
+    @Test
+    void getGovernedIsNullForAQueryThatCannotBeLoaded() {
+        assertNull(GrlcQuery.getGoverned(null));
     }
 
     @Test

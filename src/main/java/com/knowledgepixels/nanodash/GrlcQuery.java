@@ -3,6 +3,8 @@ package com.knowledgepixels.nanodash;
 import com.knowledgepixels.nanodash.component.QueryParamField;
 import com.knowledgepixels.nanodash.page.ErrorPage;
 import org.eclipse.rdf4j.query.MalformedQueryException;
+import org.nanopub.Nanopub;
+import org.nanopub.extra.services.GovernedVersions;
 import org.nanopub.extra.services.QueryRef;
 import org.nanopub.extra.services.QueryTemplate;
 import org.slf4j.Logger;
@@ -95,6 +97,69 @@ public class GrlcQuery extends QueryTemplate {
         if (cached != null) return cached;
         instanceMap.put(q.getQueryId(), q);
         return q;
+    }
+
+    /**
+     * Returns the query that a reference to the given query stands for now: the version its
+     * governing space currently vouches for if the query declares space-based governance, and
+     * otherwise exactly the query named.
+     * <p>
+     * This is for the places that refer to a query in order to use it, such as the query of
+     * a view. {@link #get(String)} and {@link #load(String)} stay at the version they are
+     * asked for, which is what showing or running one specific version needs.
+     *
+     * @param id the unique identifier or URI of the query
+     * @return the query to use, or null if the query named couldn't be loaded
+     */
+    public static GrlcQuery getGoverned(String id) {
+        GrlcQuery pinned = get(id);
+        return pinned == null ? null : pinned.getGovernedVersion();
+    }
+
+    // Whether this version declares space-based governance, looked up once: it is in the
+    // nanopublication, which doesn't change.
+    private transient Boolean spaceGoverned;
+
+    /**
+     * Whether this query declares space-based governance, i.e. both a version-independent
+     * IRI ({@code dct:isVersionOf}) and a governing space ({@code gen:governedBy}) on the
+     * query node that its nanopublication embeds. Only such a query is moved to another
+     * version by {@link #getGovernedVersion()}.
+     *
+     * @return true if the query declares both
+     */
+    public boolean isSpaceGoverned() {
+        if (spaceGoverned == null) {
+            spaceGoverned = GovernedVersions.findGovernedRef(getNanopub()) != null;
+        }
+        return spaceGoverned;
+    }
+
+    /**
+     * Returns the version of this query that its governing space currently vouches for:
+     * the newest version of its (version-independent IRI, space) pair by a current member of
+     * the space, as {@link CachedGovernedVersions#resolve(Nanopub)} finds it.
+     * <p>
+     * A query that says nothing about governance is returned as it is, and is in particular
+     * <em>not</em> moved along its {@code npx:supersedes} chain. So every query that predates
+     * this mechanism is used at exactly the version referred to, as before. A failed lookup,
+     * or a version that cannot be loaded as a query, also leaves the reference where it is.
+     *
+     * @return the governed version, or this query
+     */
+    public GrlcQuery getGovernedVersion() {
+        if (!isSpaceGoverned()) return this;
+        try {
+            Nanopub pinned = getNanopub();
+            GovernedVersions.Resolution resolution = CachedGovernedVersions.resolve(pinned);
+            if (resolution == null || resolution.staysAt(pinned.getUri().stringValue())) return this;
+            GrlcQuery resolved = get(resolution.versionIri() != null ? resolution.versionIri() : resolution.nanopubId());
+            if (resolved != null) return resolved;
+            logger.warn("Governed version of query {} could not be loaded as a query: {}", getQueryId(), resolution.nanopubId());
+        } catch (Exception ex) {
+            logger.error("Error resolving governed version for query: {}", getQueryId(), ex);
+        }
+        return this;
     }
 
     /**
