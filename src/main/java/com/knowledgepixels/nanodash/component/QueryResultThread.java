@@ -3,8 +3,13 @@ package com.knowledgepixels.nanodash.component;
 import org.apache.wicket.Component;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
+import org.apache.wicket.markup.html.link.AbstractLink;
 import org.apache.wicket.markup.html.link.BookmarkablePageLink;
+import org.apache.wicket.markup.html.list.ListItem;
+import org.apache.wicket.markup.html.list.ListView;
 import org.apache.wicket.markup.repeater.RepeatingView;
+import org.apache.wicket.model.Model;
+import org.apache.wicket.model.util.ListModel;
 import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.QueryRef;
 
@@ -13,6 +18,7 @@ import com.knowledgepixels.nanodash.NavigationContext;
 import com.knowledgepixels.nanodash.QueryResult;
 import com.knowledgepixels.nanodash.View;
 import com.knowledgepixels.nanodash.ViewDisplay;
+import com.knowledgepixels.nanodash.page.NanodashPage;
 import com.knowledgepixels.nanodash.page.ViewResultsPage;
 
 public class QueryResultThread extends QueryResult {
@@ -86,7 +92,23 @@ public class QueryResultThread extends QueryResult {
         threadContainer.setOutputMarkupId(true);
         threadContainer.add(upLink(context));
         threadContainer.add(roots);
-        threadContainer.add(new Label("no-records", emptyNote()).setVisible(thread.isEmpty()));
+        // With nothing said yet, the view-level actions (those that start a thread) are
+        // promoted from the dropdown menu to visible buttons, as in a table or list view;
+        // the note is left for an empty view that offers the viewer no such action.
+        boolean emptyActionsShown = thread.isEmpty() && !focused && hasEmptyStateActions();
+        threadContainer.add(new Label("no-records", emptyNote()).setVisible(thread.isEmpty() && !emptyActionsShown));
+        WebMarkupContainer emptyActions = new WebMarkupContainer("empty-actions");
+        emptyActions.setVisible(emptyActionsShown);
+        emptyActions.add(new ListView<MenuAction>("actions", new ListModel<>(menuActions)) {
+            @Override
+            protected void populateItem(ListItem<MenuAction> item) {
+                MenuAction action = item.getModelObject();
+                AbstractLink link = new BookmarkablePageLink<NanodashPage>("link", action.pageClass(), action.params());
+                link.setBody(Model.of(action.label()));
+                item.add(link);
+            }
+        });
+        threadContainer.add(emptyActions);
         addOrReplace(threadContainer);
     }
 
