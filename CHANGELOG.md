@@ -1,3 +1,40 @@
+## [5.28.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.27.0...nanodash-5.28.0) (2026-12-23)
+
+### Features
+
+* space-governed versions of queries ([4af14de](https://github.com/knowledgepixels/nanodash/commit/4af14deaad81d487d74dd58fa226409eb4480000)), closes [#829](https://github.com/knowledgepixels/nanodash/issues/829)
+* **threads:** offer the start actions as buttons in an empty thread view ([311f068](https://github.com/knowledgepixels/nanodash/commit/311f0683d53ef0c3ce09380fe9b865648527396c))
+
+### Dependency updates
+
+* **core-deps:** update dependency de.agilecoders.wicket.webjars:wicket-webjars to v4.0.17 ([874b166](https://github.com/knowledgepixels/nanodash/commit/874b1669f64f1b3331560ef8056e6a0a64e64579))
+* **core-deps:** update dependency org.webjars.npm:trix to v2.1.21 ([5e06cf7](https://github.com/knowledgepixels/nanodash/commit/5e06cf7a8e51c6cca93374d143465c421fd83892))
+* **core-deps:** update dependency tools.jackson.dataformat:jackson-dataformat-yaml to v3.3.1 ([396829d](https://github.com/knowledgepixels/nanodash/commit/396829d94fdda590de5208726a05b83820345c27))
+* **deps:** update tomcat docker tag to v11.0.30 ([ecd3006](https://github.com/knowledgepixels/nanodash/commit/ecd3006624a55c1c6ee184fcfa532ee4ad3bcf5f))
+
+### Bug Fixes
+
+* **cache:** pause a query that keeps failing for different parameters ([0d22cee](https://github.com/knowledgepixels/nanodash/commit/0d22cee99a72e87b605aa492ada68777dbe65ee9))
+* **core-deps:** update dependency org.nanopub:nanopub to v1.107.1 ([68bd7ea](https://github.com/knowledgepixels/nanodash/commit/68bd7eaf7251685b217fd4cddd17c2179e256b05))
+
+### Documentation
+
+* name the current version of the query template ([22a5d61](https://github.com/knowledgepixels/nanodash/commit/22a5d6127d8bf50d546401be3f3d46c325b08588))
+
+### Tests
+
+* **deps:** update dependency org.apache.wicket:wicket-tester to v10.13.0 ([2052a87](https://github.com/knowledgepixels/nanodash/commit/2052a87a52f8bb20c696096f2fb3f1d583a9b3cd))
+* **deps:** update mockito monorepo to v5.25.0 ([5297db4](https://github.com/knowledgepixels/nanodash/commit/5297db44eaebd92c924f469c6db95dd81a9eef2a))
+
+### Build and continuous integration
+
+* **deps:** update dependency com.google.cloud.tools:jib-maven-plugin to v3.5.4 ([6f0f142](https://github.com/knowledgepixels/nanodash/commit/6f0f14259fdd6fee024adc30245ac309c5029902))
+* **deps:** update dependency node to v26 ([1dfa081](https://github.com/knowledgepixels/nanodash/commit/1dfa081769eb7044f90f77b5fce503701f776fe1))
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([b5ad15e](https://github.com/knowledgepixels/nanodash/commit/b5ad15ea3a6957f0ff46591f6ccff125c55ac8ed))
+
 ## [5.27.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.26.0...nanodash-5.27.0) (2026-12-16)
 
 ### Features
