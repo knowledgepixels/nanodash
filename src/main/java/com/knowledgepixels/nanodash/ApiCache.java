@@ -92,6 +92,10 @@ public class ApiCache {
     private record FailureState(int count, long retryAt) {
     }
 
+    // Pauses a query as a whole, whatever its parameters, while it keeps failing for
+    // different parameter values (see QueryWideBackoff).
+    private static final QueryWideBackoff queryWideBackoff = new QueryWideBackoff();
+
     private static final Cache<String, Map<String, String>> cachedMaps = CacheBuilder.newBuilder()
         .maximumSize(MAX_CACHE_ENTRIES)
         .expireAfterAccess(24, TimeUnit.HOURS)
@@ -245,6 +249,10 @@ public class ApiCache {
      * that of the many renders asking for the same query at once only one starts an attempt;
      * checking {@link #isRunning(String)} first and marking the start afterwards left a gap in
      * which several could.
+     * <p>
+     * No claim is given either while the query is paused as a whole, and when such a pause is
+     * over, only to the one attempt that probes whether the query works again (see
+     * {@link QueryWideBackoff}).
      *
      * @param cacheId the cache id (the query's URL string)
      * @return the claim, to be released by {@link #runRefresh}, or {@link #NO_CLAIM}
@@ -254,6 +262,7 @@ public class ApiCache {
         boolean[] claimed = {false};
         refreshStart.compute(cacheId, (id, start) -> {
             if (start != null && now - start < REFRESH_PRESUMED_LOST_MS) return start;
+            if (!queryWideBackoff.admit(QueryWideBackoff.queryOf(cacheId), now)) return null;
             claimed[0] = true;
             return now;
         });
@@ -294,8 +303,13 @@ public class ApiCache {
         return backoff;
     }
 
-    private static void recordFailure(String cacheId, Throwable failure) {
+    private static void recordFailure(String cacheId, long attemptStart, Throwable failure) {
         long now = System.currentTimeMillis();
+        long paused = queryWideBackoff.failed(cacheId, attemptStart, now);
+        if (paused > 0) {
+            logger.warn("Query keeps failing for different parameter values; not trying it again for {}s,"
+                    + " whatever the parameters: {}", paused / 1000, QueryWideBackoff.queryOf(cacheId));
+        }
         FailureState state = failures.asMap().merge(cacheId, new FailureState(1, now + backoffAfter(1, failure, now)),
                 (previous, first) -> new FailureState(previous.count() + 1,
                         now + backoffAfter(previous.count() + 1, failure, now)));
@@ -304,12 +318,16 @@ public class ApiCache {
     }
 
     private static boolean isBackingOff(String cacheId) {
+        long now = System.currentTimeMillis();
         FailureState state = failures.getIfPresent(cacheId);
-        return state != null && System.currentTimeMillis() < state.retryAt();
+        return (state != null && now < state.retryAt())
+                || queryWideBackoff.isPaused(QueryWideBackoff.queryOf(cacheId), now);
     }
 
     /**
-     * Whether the last attempt at a query failed and the next one is not due yet (issue #889).
+     * Whether no attempt at a query is due yet: its last attempt failed (issue #889), or the
+     * query keeps failing for other parameter values and is paused as a whole (see
+     * {@link QueryWideBackoff}).
      * Until then the cache makes no call for the query and serves whatever it holds for it. A
      * view with nothing to show from the cache should report the failure instead of waiting,
      * since nothing is going to arrive before the next attempt.
@@ -369,9 +387,10 @@ public class ApiCache {
         try {
             fetch.run();
             failures.invalidate(cacheId);
+            queryWideBackoff.succeeded(cacheId);
         } catch (Exception ex) {
             logger.error("Failed to update cache for {}: {}", cacheId, ex.getMessage());
-            recordFailure(cacheId, ex);
+            recordFailure(cacheId, claim, ex);
             lastRefresh.put(cacheId, System.currentTimeMillis());
         } finally {
             refreshStart.remove(cacheId, claim);

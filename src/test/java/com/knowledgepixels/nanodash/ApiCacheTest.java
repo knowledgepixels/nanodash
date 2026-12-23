@@ -44,6 +44,9 @@ class ApiCacheTest {
         resetMap("publishRefreshes");
         resetMap("ingestConfirmResults");
         resetMap("ingestConfirmLocks");
+        Field backoff = ApiCache.class.getDeclaredField("queryWideBackoff");
+        backoff.setAccessible(true);
+        ((QueryWideBackoff) backoff.get(null)).reset();
 
         lenient().when(mockQueryRef.getAsUrlString()).thenReturn(MOCK_CACHE_ID);
     }
@@ -239,6 +242,53 @@ class ApiCacheTest {
             assertSame(cached, result);
             assertSame(cached, cachedMaps.get(MOCK_CACHE_ID),
                     "a failed refresh must not throw away the cached map");
+        }
+    }
+
+    /** A reference to the mock query with another parameter value, so with another cache id. */
+    private QueryRef queryRefForPart(int part) {
+        QueryRef ref = mock(QueryRef.class);
+        lenient().when(ref.getAsUrlString()).thenReturn(MOCK_CACHE_ID + "?partid=" + part);
+        return ref;
+    }
+
+    @Test
+    @DisplayName("a query failing for five different parameter values is not asked for a sixth")
+    void queryFailingForManyParameterValuesIsPausedAsAWhole() {
+        try (MockedStatic<QueryApiAccess> queryApiAccess = mockStatic(QueryApiAccess.class)) {
+            queryApiAccess.when(() -> QueryApiAccess.get(any(QueryRef.class)))
+                    .thenThrow(new FailedApiCallException(new Exception("timed out")));
+            for (int part = 0; part < QueryWideBackoff.DISTINCT_FAILURES_TO_PAUSE; part++) {
+                assertNull(ApiCache.retrieveResponseSync(queryRefForPart(part), false));
+            }
+            QueryRef sixth = queryRefForPart(99);
+            assertTrue(ApiCache.isBackingOff(sixth));
+            assertNull(ApiCache.retrieveResponseSync(sixth, false));
+            assertNull(ApiCache.retrieveResponseSync(sixth, true));
+            queryApiAccess.verify(() -> QueryApiAccess.get(sixth), never());
+            queryApiAccess.verify(() -> QueryApiAccess.forcedGet(sixth), never());
+            // Another query is asked as usual.
+            QueryRef other = mock(QueryRef.class);
+            when(other.getAsUrlString()).thenReturn("RAother/q?x=1");
+            assertFalse(ApiCache.isBackingOff(other));
+        }
+    }
+
+    @Test
+    @DisplayName("a success for one parameter value keeps the query from being paused")
+    void successKeepsQueryFromBeingPausedAsAWhole() {
+        try (MockedStatic<QueryApiAccess> queryApiAccess = mockStatic(QueryApiAccess.class)) {
+            ApiResponse ok = mock(ApiResponse.class);
+            QueryRef working = queryRefForPart(1000);
+            queryApiAccess.when(() -> QueryApiAccess.get(any(QueryRef.class)))
+                    .thenThrow(new FailedApiCallException(new Exception("timed out")));
+            for (int part = 0; part < QueryWideBackoff.DISTINCT_FAILURES_TO_PAUSE - 1; part++) {
+                ApiCache.retrieveResponseSync(queryRefForPart(part), false);
+            }
+            queryApiAccess.when(() -> QueryApiAccess.get(working)).thenReturn(ok);
+            assertSame(ok, ApiCache.retrieveResponseSync(working, false));
+            ApiCache.retrieveResponseSync(queryRefForPart(50), false);
+            assertFalse(ApiCache.isBackingOff(queryRefForPart(99)));
         }
     }
 
