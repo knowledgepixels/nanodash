@@ -1,3 +1,15 @@
+## [5.28.1](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.28.0...nanodash-5.28.1) (2026-12-28)
+
+### Bug Fixes
+
+* **backup-keys:** encrypt the archive as it is written ([42ad2ab](https://github.com/knowledgepixels/nanodash/commit/42ad2ab820cb9fa8a03ba16427d8d6d05496cb6c))
+* harden request handling and the display of content from nanopublications ([be72f8f](https://github.com/knowledgepixels/nanodash/commit/be72f8f6205dc4e4b7315a62b70fbbf1a5ded09e))
+* **publish:** follow postpub-redirect-url to other sites too ([43597fa](https://github.com/knowledgepixels/nanodash/commit/43597fa58bb5a1fa7a0fefd97164b315004b97a0))
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([e120075](https://github.com/knowledgepixels/nanodash/commit/e1200752a850aba9cfecb9b91fe2fa348dc0c707))
+
 ## [5.28.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.27.0...nanodash-5.28.0) (2026-12-23)
 
 ### Features
