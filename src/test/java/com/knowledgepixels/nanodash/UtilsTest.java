@@ -216,26 +216,18 @@ class UtilsTest {
     }
 
     @Test
-    void isLocalRedirectUrlTakesAddressesOfThisInstanceOnly() {
-        // Without a configured website URL, this instance is at http://localhost:37373/.
-        NanodashPreferences.setSettingFile(new java.io.File("target/no-such-preferences.yml"));
-        try {
-            isLocalRedirectUrlTakesAddressesOfLocalhostOnly();
-        } finally {
-            NanodashPreferences.setSettingFile(null);
-        }
-    }
-
-    private static void isLocalRedirectUrlTakesAddressesOfLocalhostOnly() {
+    void isRedirectUrlTakesLocalPathsAndWebAddressesOnly() {
         for (String url : List.of("/user?id=https%3A%2F%2Forcid.org%2F0000-0002-1825-0097&tab=about", "/connector/ios/np", "/",
-                "http://localhost:37373", "http://localhost:37373/space?id=x", "http://localhost:37373?x=y")) {
-            assertTrue(Utils.isLocalRedirectUrl(url), url);
+                "http://localhost:37373", "http://localhost:37373/space?id=x", "https://example.org/done?from=nanodash",
+                "HTTPS://example.org/")) {
+            assertTrue(Utils.isRedirectUrl(url), url);
         }
-        for (String url : List.of("https://evil.example/", "//evil.example/", "/\\evil.example/", "\\\\evil.example", "http://localhost:37373.evil.example/",
-                "http://localhost:37373@evil.example/", "http://localhost:3737", "javascript:alert(1)", "user?id=x", "/a\tb", " /x", "")) {
-            assertFalse(Utils.isLocalRedirectUrl(url), url);
+        for (String url : List.of("//evil.example/", "/\\evil.example/", "\\\\evil.example", "https:evil.example", "https:/evil.example/",
+                "https://", "javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", "ftp://example.org/",
+                "user?id=x", "/a\tb", " /x", " https://example.org/", "https://example.org/a b", "java\nscript:alert(1)", "")) {
+            assertFalse(Utils.isRedirectUrl(url), url);
         }
-        assertFalse(Utils.isLocalRedirectUrl(null));
+        assertFalse(Utils.isRedirectUrl(null));
     }
 
     @Test

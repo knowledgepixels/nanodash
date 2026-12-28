@@ -62,21 +62,4 @@ class OwnAddressTest {
         assertNotNull(ProfilePicture.of("https://example.org/me.png"));
     }
 
-    /**
-     * After publishing, a page goes on to an address given in its own address. Only one of this
-     * instance is followed, or a link to a page here could be made to end anywhere.
-     */
-    @Test
-    void onlyAddressesOfThisInstanceAreRedirectedTo() {
-        for (String url : List.of("/space?id=x", "https://nanodash.example.org", "https://nanodash.example.org/",
-                "https://nanodash.example.org/space?id=x", "https://nanodash.example.org?x=y", "https://nanodash.example.org#top")) {
-            assertTrue(Utils.isLocalRedirectUrl(url), url);
-        }
-        for (String url : List.of("https://nanodash.example.org.evil.example/", "https://nanodash.example.org@evil.example/",
-                "https://nanodash.example.orgx/", "http://nanodash.example.org/", "https://evil.example/?https://nanodash.example.org/",
-                "//nanodash.example.org/", "http://localhost:37373/")) {
-            assertFalse(Utils.isLocalRedirectUrl(url), url);
-        }
-    }
-
 }

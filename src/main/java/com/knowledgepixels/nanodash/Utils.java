@@ -2100,13 +2100,15 @@ public class Utils {
 
     /**
      * Checks whether a URL given with a request may be redirected to: a path on this instance,
-     * or a URL under the website URL of this instance. Anything else would let a link to this
-     * site send its visitor on to any other site.
+     * or an http(s) URL written out in full, which can be on another site (a site that sends
+     * its visitors here to publish something can have them sent back). Anything else is
+     * refused: an address in another scheme, such as "javascript:", and the forms that
+     * browsers read as an address on another site without it looking like one.
      *
      * @param url the URL to redirect to
-     * @return true if the URL is on this instance
+     * @return true if the URL is a local path or an http(s) URL
      */
-    public static boolean isLocalRedirectUrl(String url) {
+    public static boolean isRedirectUrl(String url) {
         if (url == null || url.isEmpty()) return false;
         for (int i = 0; i < url.length(); i++) {
             char c = url.charAt(i);
@@ -2114,10 +2116,7 @@ public class Utils {
             if (c <= 0x20 || c == 0x7f || c == '\\') return false;
         }
         if (url.startsWith("/")) return !url.startsWith("//");
-        String base = NanodashPreferences.get().getWebsiteUrl();
-        if (base == null || base.isBlank()) return false;
-        base = base.strip().replaceFirst("/+$", "");
-        return url.equals(base) || url.startsWith(base + "/") || url.startsWith(base + "?") || url.startsWith(base + "#");
+        return isHttpUrl(url);
     }
 
     private static final com.google.gson.Gson jsStringWriter = new com.google.gson.Gson();

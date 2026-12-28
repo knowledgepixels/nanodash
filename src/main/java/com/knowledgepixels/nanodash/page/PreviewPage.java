@@ -183,9 +183,9 @@ public class PreviewPage extends NanodashPage {
                 WicketApplication.get().notifyNanopubPublished(signedNp, toRefresh, 5 * 1000);
             }
 
-            // The redirect target comes with the request, so it is followed only if it stays
-            // on this instance; otherwise the normal forward below applies.
-            if (Utils.isLocalRedirectUrl(pageParams.get("postpub-redirect-url").toString())) {
+            // The redirect target comes with the request, so it is followed only if it is a
+            // path here or a web address; otherwise the normal forward below applies.
+            if (Utils.isRedirectUrl(pageParams.get("postpub-redirect-url").toString())) {
                 String forwardUrl = pageParams.get("postpub-redirect-url").toString();
                 if (forwardUrl.contains("?")) {
                     throw new RedirectToUrlException(forwardUrl);
