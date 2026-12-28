@@ -659,7 +659,7 @@ public class PublishForm extends Panel {
         consentCheck = new CheckBox("consentcheck", new Model<>(false));
         consentCheck.add(new InvalidityHighlighting());
 
-        form = new Form<Void>("form") {
+        form = new NanodashForm<Void>("form") {
 
             @Override
             protected void onConfigure() {

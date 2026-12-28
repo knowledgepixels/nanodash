@@ -695,7 +695,9 @@ public class ExplorePage extends NanodashPage {
 
     @Override
     protected void onBeforeRender() {
-        if (publishedNanopub != null && !getPageParameters().get("postpub-redirect-url").isNull()) {
+        // The redirect target comes with the request, so it is followed only if it is a path
+        // here or a web address; otherwise the published nanopublication is shown here as usual.
+        if (publishedNanopub != null && Utils.isRedirectUrl(getPageParameters().get("postpub-redirect-url").toString())) {
             String forwardUrl = getPageParameters().get("postpub-redirect-url").toString();
             if (forwardUrl.contains("?")) {
                 // TODO: Add here URI of created nanopublication too?

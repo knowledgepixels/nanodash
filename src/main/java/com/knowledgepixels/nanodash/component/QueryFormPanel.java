@@ -138,7 +138,7 @@ public class QueryFormPanel extends Panel {
             add(new Label("np").setVisible(false));
         }
 
-        form = new Form<Void>("form") {
+        form = new NanodashForm<Void>("form") {
 
             @Override
             protected void onSubmit() {

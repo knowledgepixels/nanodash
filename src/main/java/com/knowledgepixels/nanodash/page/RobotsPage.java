@@ -57,6 +57,7 @@ public class RobotsPage extends WebPage {
             "/publish",
             "/preview",
             "/profile",
+            "/orcidlogin",
             "/mychannel",
             "/query",
             "/resulttable",

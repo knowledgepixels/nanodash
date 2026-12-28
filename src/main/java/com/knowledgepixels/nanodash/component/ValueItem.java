@@ -138,7 +138,8 @@ public class ValueItem extends AbstractContextComponent {
         IModel<?> fieldModel = value instanceof IRI iri ? context.getComponentModels().get(iri) : null;
         boolean givesAnApi = "obj".equals(id) && fieldModel != null && fieldModel.getObject() instanceof String
                 && NTEMPLATE.POSSIBLE_VALUES_FROM_API.equals(context.getTemplate().getPredicate(statementPartId));
-        if (!givesAnApi) return new LookupApiStatus(API_STATUS_ID, List.of());
+        // The check calls the API, which content that came in with a request must not cause.
+        if (!givesAnApi || !context.isLookupApiChecksEnabled()) return new LookupApiStatus(API_STATUS_ID, List.of());
         LookupApiStatus status = LookupApiStatus.forField(API_STATUS_ID, (IModel<String>) fieldModel);
         context.getComponents().add(status);
         add(AttributeAppender.append("class", isQuoted() ? "field-with-status quoted-field" : "field-with-status"));

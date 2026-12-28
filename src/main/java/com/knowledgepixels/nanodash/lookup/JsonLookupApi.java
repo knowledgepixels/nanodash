@@ -3,7 +3,7 @@ package com.knowledgepixels.nanodash.lookup;
 import com.github.openjson.JSONObject;
 import com.knowledgepixels.nanodash.HttpStatusException;
 import com.knowledgepixels.nanodash.NanodashPreferences;
-import org.apache.commons.io.IOUtils;
+import com.knowledgepixels.nanodash.UrlGuard;
 import org.apache.http.HttpHeaders;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.config.CookieSpecs;
@@ -35,6 +35,9 @@ public abstract class JsonLookupApi implements LookupApi {
     private static final int METHOD_NOT_ALLOWED = 405;
 
     private static final int FIRST_ERROR_STATUS = 400;
+
+    // Far more than any lookup answers with, and little enough to hold in memory.
+    private static final int MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 
     // Cookies are ignored: every lookup opens a client of its own, so none would be sent back,
     // and some APIs (e.g. the NCBI E-utilities) set them with dates that log a warning per call.
@@ -102,15 +105,20 @@ public abstract class JsonLookupApi implements LookupApi {
 
     private static String fetch(String apiUrl, String searchTerm) throws IOException {
         String encodedTerm = URLEncoder.encode(searchTerm, StandardCharsets.UTF_8);
-        HttpGet get = new HttpGet(callUrl(apiUrl, encodedTerm));
+        // The API URL is whatever a template says it is, so it is only called if it is a
+        // public web address; see UrlGuard.
+        HttpGet get = new HttpGet(UrlGuard.check(callUrl(apiUrl, encodedTerm)));
         get.setHeader(HttpHeaders.ACCEPT, "application/json");
         get.setHeader("User-Agent", NanodashPreferences.get().getWebsiteUrl() + "#user-agent");
         get.setConfig(REQUEST_CONFIG);
-        try (CloseableHttpClient client = HttpClientBuilder.create().build()) {
+        HttpClientBuilder builder = HttpClientBuilder.create();
+        // Checks the addresses actually connected to, those of redirect targets included.
+        builder.setDnsResolver(UrlGuard.DNS_RESOLVER);
+        try (CloseableHttpClient client = builder.build()) {
             HttpResponse resp = client.execute(get);
             if (resp.getStatusLine().getStatusCode() == METHOD_NOT_ALLOWED) {
                 EntityUtils.consume(resp.getEntity());
-                HttpPost post = new HttpPost(apiUrl + encodedTerm);
+                HttpPost post = new HttpPost(UrlGuard.check(apiUrl + encodedTerm));
                 post.setConfig(REQUEST_CONFIG);
                 resp = client.execute(post);
             }
@@ -120,7 +128,7 @@ public abstract class JsonLookupApi implements LookupApi {
                 throw new HttpStatusException(status);
             }
             try (InputStream in = resp.getEntity().getContent()) {
-                return IOUtils.toString(in, StandardCharsets.UTF_8);
+                return UrlGuard.readLimited(in, MAX_RESPONSE_BYTES);
             }
         }
     }

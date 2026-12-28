@@ -672,6 +672,14 @@ public class UserData implements Serializable {
      * @return the IRI of the key location if found, or null if not found or if multiple locations are associated with the key
      */
     public IRI getKeyLocationForPubkeyHash(String pubkeyHash) {
+        IRI keyLocation = findKeyLocationForPubkeyHash(pubkeyHash);
+        // The location is whatever an introduction declares, by anybody, and it is turned
+        // into links to that site. Anything but a web address is no location to link to.
+        if (keyLocation != null && !Utils.isHttpUrl(keyLocation.stringValue())) return null;
+        return keyLocation;
+    }
+
+    private IRI findKeyLocationForPubkeyHash(String pubkeyHash) {
         if (approvedPubkeyhashLocationMap.containsKey(pubkeyHash) && !approvedPubkeyhashLocationMap.get(pubkeyHash).isEmpty()) {
             if (approvedPubkeyhashLocationMap.get(pubkeyHash).size() == 1)
                 return approvedPubkeyhashLocationMap.get(pubkeyHash).iterator().next();

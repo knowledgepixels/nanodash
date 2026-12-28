@@ -60,6 +60,22 @@
   <session-config>
     <session-timeout>1</session-timeout>
     <!--
+         The session cookie is what a login hangs on. HttpOnly keeps it out of reach of
+         scripts. SameSite=Lax keeps the browser from sending it along with requests that
+         another site makes (form posts, images, frames), while a link from elsewhere to a
+         page here still arrives with the session.
+         No "secure" here: it would be set on plain HTTP as well, where the browser then
+         drops the cookie, so an instance run locally without TLS could hold no session. A
+         public instance behind a TLS-terminating proxy is best given the flag there.
+    -->
+    <cookie-config>
+      <http-only>true</http-only>
+      <attribute>
+        <attribute-name>SameSite</attribute-name>
+        <attribute-value>Lax</attribute-value>
+      </attribute>
+    </cookie-config>
+    <!--
          Sessions are kept in a cookie only. Without this, the container appends
          ;jsessionid=... to every URL it hands a client that sent no cookie, which
          means every crawl of a page is a different URL and every link on it carries a

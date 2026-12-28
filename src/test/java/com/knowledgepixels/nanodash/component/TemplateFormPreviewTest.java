@@ -1,6 +1,8 @@
 package com.knowledgepixels.nanodash.component;
 
+import com.knowledgepixels.nanodash.LookupApis;
 import com.knowledgepixels.nanodash.WicketApplication;
+import com.knowledgepixels.nanodash.template.TemplateData;
 import org.apache.wicket.util.tester.WicketTester;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -11,10 +13,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.nanopub.Nanopub;
 import org.nanopub.NanopubCreator;
+import org.mockito.MockedStatic;
 import org.nanopub.vocabulary.NTEMPLATE;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 
 /**
  * Tests that the template form preview (shown when previewing or viewing a template
@@ -108,6 +118,79 @@ class TemplateFormPreviewTest {
         assertTrue(html.contains("This template is invalid"), html);
         assertTrue(html.contains("no subject is defined"), html);
         assertTrue(html.contains("(missing)"), html);
+    }
+
+    /**
+     * A template that is previewed is whatever was handed in (with a link, for the page that
+     * shows a nanopublication given in its address), under whatever URI it claims. The templates
+     * the publish form works with are shared by everybody, so a previewed one is not put among
+     * them.
+     */
+    @Test
+    void aPreviewedTemplateIsNotRegistered() throws Exception {
+        String npUri = "https://w3id.org/np/RAAbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_Prv01";
+        Nanopub np = templateWithLiteralSubject(npUri, false);
+        tester.startComponentInPage(new TemplateFormPreview("panel", np));
+        assertTrue(tester.getLastResponseAsString().contains("Template Form Preview"));
+        assertNull(TemplateData.get().getKnownTemplateLabel(npUri));
+        assertNull(TemplateData.get().getKnownTemplateLabel(npUri + "/assertion"));
+    }
+
+    private static final String LOOKUP_API = "https://lookup.example.org/find?q=";
+
+    private static Nanopub templateWithLookupApi(String npUri) throws Exception {
+        IRI st1 = vf.createIRI(npUri + "/st1");
+        IRI thing = vf.createIRI(npUri + "/thing");
+        NanopubCreator creator = templateCreator(npUri);
+        creator.addAssertionStatement(st1, RDF.SUBJECT, thing);
+        creator.addAssertionStatement(st1, RDF.PREDICATE, RDFS.LABEL);
+        creator.addAssertionStatement(st1, RDF.OBJECT, vf.createIRI(npUri + "/name"));
+        creator.addAssertionStatement(thing, RDF.TYPE, NTEMPLATE.GUIDED_CHOICE_PLACEHOLDER);
+        creator.addAssertionStatement(thing, RDFS.LABEL, vf.createLiteral("the thing"));
+        creator.addAssertionStatement(thing, NTEMPLATE.POSSIBLE_VALUES_FROM_API, vf.createLiteral(LOOKUP_API));
+        return creator.finalizeNanopub();
+    }
+
+    /**
+     * Stands in for the checks whether lookup APIs can be reached, so that none is asked for on
+     * the web. Set up as the answer of the mock itself: stubbing one method at a time on a mock
+     * that otherwise calls the real methods would call the real method once, to say which.
+     */
+    private static MockedStatic<LookupApis> noLookupApiCalls() {
+        return mockStatic(LookupApis.class, invocation -> switch (invocation.getMethod().getName()) {
+            case "checkReachability" -> Map.of(LOOKUP_API, true);
+            case "isReachabilityKnown" -> false;
+            default -> invocation.callRealMethod();
+        });
+    }
+
+    /**
+     * The form of a template checks by itself whether the lookup APIs of its fields can be
+     * reached. For a template handed in with a link that would mean the server calls the
+     * addresses a stranger names as soon as somebody opens the link, so there it is left out.
+     */
+    @Test
+    void theLookupApisOfAHandedInTemplateAreNotChecked() throws Exception {
+        try (MockedStatic<LookupApis> lookupApis = noLookupApiCalls()) {
+            Nanopub np = templateWithLookupApi("https://w3id.org/np/RAAbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_Api01");
+            tester.startComponentInPage(new TemplateFormPreview("panel", np, false));
+            String html = tester.getLastResponseAsString();
+            assertTrue(html.contains("Template Form Preview"), html);
+            assertFalse(html.contains(LookupApiStatus.PENDING_CLASS), html);
+            tester.executeAllTimerBehaviors(tester.getLastRenderedPage());
+            lookupApis.verify(() -> LookupApis.checkReachability(any()), never());
+            lookupApis.verify(() -> LookupApis.isReachabilityKnown(any()), never());
+        }
+    }
+
+    @Test
+    void theLookupApisOfAnOrdinaryTemplatePreviewAreChecked() throws Exception {
+        try (MockedStatic<LookupApis> lookupApis = noLookupApiCalls()) {
+            Nanopub np = templateWithLookupApi("https://w3id.org/np/RAAbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_Api02");
+            tester.startComponentInPage(new TemplateFormPreview("panel", np));
+            assertTrue(tester.getLastResponseAsString().contains(LookupApiStatus.PENDING_CLASS));
+            lookupApis.verify(() -> LookupApis.isReachabilityKnown(any()), atLeastOnce());
+        }
     }
 
     /**

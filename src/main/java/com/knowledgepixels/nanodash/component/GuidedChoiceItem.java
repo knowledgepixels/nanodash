@@ -342,7 +342,8 @@ public class GuidedChoiceItem extends AbstractContextComponent {
 
         });
         add(textfield);
-        add(new LookupApiStatus("apiStatus", template.getPossibleValuesApis(iri)));
+        // The check calls the APIs, which content that came in with a request must not cause.
+        add(new LookupApiStatus("apiStatus", context.isLookupApiChecksEnabled() ? template.getPossibleValuesApis(iri) : List.of()));
     }
 
     /**

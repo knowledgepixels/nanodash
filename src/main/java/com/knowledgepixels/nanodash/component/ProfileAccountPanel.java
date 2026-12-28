@@ -95,7 +95,7 @@ public class ProfileAccountPanel extends Panel {
         }
         final TextField<String> orcidField = new TextField<>("orcidfield", model);
         orcidField.add(new PatternValidator(ProfilePage.ORCID_PATTERN));
-        Form<Void> form = new Form<Void>("form") {
+        Form<Void> form = new NanodashForm<Void>("form") {
             @Override
             protected void onSubmit() {
                 if (loginMode) return;

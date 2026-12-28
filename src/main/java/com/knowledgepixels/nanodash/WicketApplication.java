@@ -27,6 +27,7 @@ import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.wicket.RuntimeConfigurationType;
 import org.apache.wicket.Session;
+import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Response;
@@ -293,6 +294,15 @@ public class WicketApplication extends WebApplication implements NanopubPublishe
                         || super.isOnePassRender();
             }
         });
+
+        // Requests that make a page do something (form submissions, links with an action
+        // behind them, Ajax calls) are answered only if they come from a page of this
+        // instance, and with "403 Forbidden" otherwise. Wicket's own policies are not used:
+        // they let a link on another site trigger such a request, and they compare with the
+        // scheme and port the container sees, which behind the proxy are not the public
+        // ones. Requests that just open a page, parameters included, are not checked, so
+        // links from elsewhere keep working.
+        getRequestCycleListeners().add(new ResourceIsolationRequestCycleListener(new SameOriginPolicy()));
 
         getRequestCycleListeners().add(new IRequestCycleListener() {
             @Override

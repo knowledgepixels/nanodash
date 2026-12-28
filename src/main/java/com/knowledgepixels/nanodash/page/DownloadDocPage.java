@@ -96,6 +96,12 @@ public class DownloadDocPage extends WebPage {
         // a robots meta tag could never reach a crawler (issue #804).
         if (getResponse() instanceof WebResponse webResponse) {
             webResponse.setHeader("X-Robots-Tag", "noindex");
+            // The content is made from nanopublications, which anybody can publish, and it is
+            // shown in the browser under the address of this site. So it is to be taken as
+            // the type it is declared with, and as a document on its own: the sandbox lets it
+            // be viewed, but run no script and reach nothing of this site as the user.
+            webResponse.setHeader("X-Content-Type-Options", "nosniff");
+            webResponse.setHeader("Content-Security-Policy", "sandbox");
         }
 
         ResourceStreamRequestHandler handler = new ResourceStreamRequestHandler(stream, filename);

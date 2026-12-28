@@ -14,6 +14,7 @@ import com.knowledgepixels.nanodash.component.QueryResultRdf;
 import com.knowledgepixels.nanodash.component.QueryResultTableBuilder;
 import com.knowledgepixels.nanodash.component.RdfResultComponent;
 import com.knowledgepixels.nanodash.component.TitleBar;
+import com.knowledgepixels.nanodash.component.NanodashForm;
 import org.apache.wicket.Component;
 import org.eclipse.rdf4j.model.Model;
 import org.apache.wicket.RestartResponseException;
@@ -124,7 +125,7 @@ public class QueryPage extends NanodashPage {
         newerVersion.add(new BookmarkablePageLink<Void>("newerversion-link", QueryPage.class, new PageParameters().set("id", governed.getQueryId())));
         add(newerVersion);
 
-        form = new Form<Void>("form") {
+        form = new NanodashForm<Void>("form") {
 
             @Override
             protected void onConfigure() {
@@ -205,7 +206,11 @@ public class QueryPage extends NanodashPage {
                 sparql = sparql.replace(GENERIC_QUERY_SERVICE_PREFIX, queryUrl);
                 String editLink = q.getEndpoint().stringValue().replaceFirst("^.*/repo/", queryUrl + "tools/")
                     + "/yasgui.html#query=" + URLEncoder.encode(sparql, Charsets.UTF_8);
-                target.appendJavaScript("window.location.href='" + editLink.replace("\\", "\\\\").replace("'", "\\'") + "';");
+                // The endpoint is whatever the query nanopublication says it is, so it is opened
+                // only if it is a web address, and written into the script fully escaped.
+                if (Utils.isHttpUrl(editLink)) {
+                    target.appendJavaScript("window.location.href=" + Utils.toJsString(editLink) + ";");
+                }
             }
 
         }.setDefaultFormProcessing(false));

@@ -228,9 +228,11 @@ public class QueryResultList extends QueryResult {
                                 components.add(new Label("component", Utils.friendlyDateHtml(entryValue, entryValue)).setEscapeModelStrings(false));
                             } else {
                                 String display = hasLabel ? entryLabel : entryValue;
+                                // The value comes from query data and is rendered unescaped below:
+                                // it is either sanitized as HTML or escaped, never passed through raw.
                                 if (Utils.looksLikeHtml(display)) {
                                     display = cellHtml(display);
-                                } else if (hasLabel) {
+                                } else {
                                     display = Strings.escapeMarkup(display).toString();
                                 }
                                 if (hasLabel) {

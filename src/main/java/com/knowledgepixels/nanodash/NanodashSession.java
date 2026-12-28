@@ -27,6 +27,9 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -368,9 +371,67 @@ public class NanodashSession extends WebSession {
                 logger.error("Couldn't write ORCID file", ex);
             }
         }
+        // Whoever was logged in before in this session is gone with this: nothing of theirs is
+        // kept, above all not the key, which would otherwise go on signing for the new user.
+        keyPair = null;
+        introNps = null;
+        profileInfoIncomplete = false;
+        lastTimeIntroPublished = null;
+        previewMap.clear();
+        orcidLoginState = null;
         userIri = vf.createIRI("https://orcid.org/" + orcid);
         loadProfileInfo();
         if (httpSession != null) httpSession.setMaxInactiveInterval(24 * 60 * 60);  // 24h
+        // A new session ID for the logged-in session, so that an ID somebody got to know, or
+        // planted, before the login is of no use afterwards. The session itself is kept.
+        try {
+            changeSessionId();
+        } catch (RuntimeException ex) {
+            logger.error("Could not change the session ID upon login", ex);
+        }
+    }
+
+    // How long a session is kept while its user is away at orcid.org to log in. The session
+    // of a visitor who is not logged in is otherwise dropped after a minute (see web.xml),
+    // which is less than a login takes.
+    private static final int ORCID_LOGIN_TIMEOUT_SECONDS = 30 * 60;
+
+    private String orcidLoginState;
+
+    /**
+     * Starts an ORCID login for this session: gives the "state" value to send along to
+     * orcid.org, which sends it back with its answer. Only the answer to a login that was
+     * started in this session is then accepted, see {@link #isOrcidLoginState(String)}. The
+     * value is random, and stays the same for the session until a login succeeds, so that a
+     * login started in a second tab does not break the one in the first.
+     *
+     * @return the state value of this session
+     */
+    public String startOrcidLogin() {
+        if (orcidLoginState == null) {
+            byte[] random = new byte[24];
+            new SecureRandom().nextBytes(random);
+            orcidLoginState = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+            dirty();
+        }
+        // Crawlers follow the login link too, but never come back from it.
+        if (httpSession != null && !CrawlerRequest.isCrawler()
+                && httpSession.getMaxInactiveInterval() < ORCID_LOGIN_TIMEOUT_SECONDS) {
+            httpSession.setMaxInactiveInterval(ORCID_LOGIN_TIMEOUT_SECONDS);
+        }
+        return orcidLoginState;
+    }
+
+    /**
+     * Checks the "state" value that came back with the answer of orcid.org against the one of
+     * the login started in this session.
+     *
+     * @param state the value from the answer, or null
+     * @return true if a login was started in this session and the value is the one it sent
+     */
+    public boolean isOrcidLoginState(String state) {
+        if (orcidLoginState == null || state == null) return false;
+        return MessageDigest.isEqual(orcidLoginState.getBytes(StandardCharsets.UTF_8), state.getBytes(StandardCharsets.UTF_8));
     }
 
     /**

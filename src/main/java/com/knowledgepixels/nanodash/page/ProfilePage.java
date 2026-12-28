@@ -82,7 +82,7 @@ public class ProfilePage extends NanodashPage {
 
         final TextField<String> orcidField = new TextField<>("orcidfield", Model.of(""));
         orcidField.add(new PatternValidator(ORCID_PATTERN));
-        Form<Void> form = new Form<Void>("form") {
+        Form<Void> form = new NanodashForm<Void>("form") {
 
             @Override
             protected void onSubmit() {

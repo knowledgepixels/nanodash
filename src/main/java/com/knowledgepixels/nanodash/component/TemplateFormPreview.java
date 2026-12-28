@@ -32,14 +32,25 @@ public class TemplateFormPreview extends Panel {
      * @param templateNanopub the nanopub that defines the assertion template to preview
      */
     public TemplateFormPreview(String id, Nanopub templateNanopub) {
+        this(id, templateNanopub, true);
+    }
+
+    /**
+     * Creates a form preview for a template nanopub that may not yet be published.
+     *
+     * @param id                     the Wicket component ID
+     * @param templateNanopub        the nanopub that defines the assertion template to preview
+     * @param lookupApiChecksEnabled false for a nanopub that came in with a request, whose
+     *                               lookup APIs are then not called just for showing it
+     */
+    public TemplateFormPreview(String id, Nanopub templateNanopub, boolean lookupApiChecksEnabled) {
         super(id);
 
-        TemplateData td = TemplateData.get();
-
-        // Register the template from the nanopub so it can be looked up by TemplateContext.
-        // Registering answers with null for a nanopublication it cannot read as a template,
+        // The template is read for this preview only and not registered: the nanopub may be
+        // unpublished, or not what its URI claims, and the registered templates are shared.
+        // Reading answers with null for a nanopublication it cannot read as a template,
         // which is a state worth saying out loud: the callers show what is thrown.
-        Template template = td.registerTemplate(templateNanopub);
+        Template template = TemplateData.readTemplate(templateNanopub);
         if (template == null) {
             throw new IllegalArgumentException(
                     "This nanopublication does not define a template that can be shown as a form: "
@@ -54,7 +65,8 @@ public class TemplateFormPreview extends Panel {
         targetNamespace = targetNamespace + "~~~ARTIFACTCODE~~~/";
 
         // Assertion context
-        TemplateContext assertionContext = new TemplateContext(ContextType.ASSERTION, templateId, "statement", targetNamespace);
+        TemplateContext assertionContext = new TemplateContext(ContextType.ASSERTION, template, "statement", targetNamespace);
+        assertionContext.setLookupApiChecksEnabled(lookupApiChecksEnabled);
         assertionContext.initStatements();
         assertionContext.finalizeStatements();
 
@@ -109,7 +121,7 @@ public class TemplateFormPreview extends Panel {
         add(errorSection);
 
         // Build the form (needed for Wicket form components to render, but no submit action)
-        Form<?> form = new Form<Void>("form");
+        Form<?> form = new NanodashForm<Void>("form");
 
         // Assertion section
         form.add(PublishForm.newSourceMenu("templatelink", templateId));

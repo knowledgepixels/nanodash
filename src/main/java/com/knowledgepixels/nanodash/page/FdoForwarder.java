@@ -56,6 +56,10 @@ public class FdoForwarder extends NanodashPage {
                 }
             }
             String acceptHeader = ((HttpServletRequest) getRequest().getContainerRequest()).getHeader("Accept");
+            // Forwarding to the address a nanopublication gives for the object is what this
+            // page is for, so the target is necessarily on another site and of the author's
+            // choosing. It has to be a web address, though.
+            formatMaterializationMap.values().removeIf(url -> !Utils.isHttpUrl(url));
             if (formatMaterializationMap.containsKey(acceptHeader)) {
                 throw new RedirectToUrlException(formatMaterializationMap.get(acceptHeader), 302);
             }

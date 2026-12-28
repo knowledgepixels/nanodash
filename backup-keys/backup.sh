@@ -23,25 +23,33 @@ if [ -z "$TARGET_SERVERS" ] || [ -z "$TARGET_USER" ]; then
     exit 1
 fi
 
-# Create staging directory
+# Create staging directory, and empty it again however this script ends. It used to be
+# emptied only after a successful transfer, so every failed one left its files behind.
+cleanup() {
+    rm -rf "$TMP_BACKUP_DIR"
+}
+trap cleanup EXIT
+cleanup
 mkdir -p "$TMP_BACKUP_DIR"
+chmod 700 "$TMP_BACKUP_DIR"
 
 echo "Starting backup at $(date)..."
 
-# 1. Archive
-if [ -d "$SOURCE_DIR" ]; then
-    echo "Archiving keys from $SOURCE_DIR..."
-    tar -czf "${TMP_BACKUP_DIR}/${ARCHIVE_NAME}" -C "$(dirname "$SOURCE_DIR")" "$(basename "$SOURCE_DIR")"
-else
+if [ ! -d "$SOURCE_DIR" ]; then
     echo "Error: Source directory $SOURCE_DIR does not exist."
     exit 1
 fi
 
-# 2. Encrypt
-echo "Encrypting archive..."
-# Using openssl aes-256-cbc. 
+# 1. Archive and 2. Encrypt
+# In one step, so that the archive of all private keys is never written to disk unencrypted.
+# The result is the same file as before, and is decrypted the same way (see notes.md).
+# Using openssl aes-256-cbc.
 # -pbkdf2 is recommended for newer openssl versions to derive key from password.
-openssl enc -aes-256-cbc -pbkdf2 -salt -in "${TMP_BACKUP_DIR}/${ARCHIVE_NAME}" -out "${TMP_BACKUP_DIR}/${ENCRYPTED_NAME}" -pass env:BACKUP_ENCRYPTION_PASSWORD
+echo "Archiving and encrypting keys from $SOURCE_DIR..."
+# Without pipefail a failing tar would go unnoticed and leave a truncated backup.
+set -o pipefail
+tar -czf - -C "$(dirname "$SOURCE_DIR")" "$(basename "$SOURCE_DIR")" \
+    | openssl enc -aes-256-cbc -pbkdf2 -salt -out "${TMP_BACKUP_DIR}/${ENCRYPTED_NAME}" -pass env:BACKUP_ENCRYPTION_PASSWORD
 
 # 3. Transfer
 # Ensure target directory hierarchy exists (requires ssh access to execute commands, or assumes it exists)
@@ -56,8 +64,6 @@ for TARGET_SERVER in $TARGET_SERVERS; do
     scp -o StrictHostKeyChecking=no -i /root/backup_user/.ssh/id_rsa "${TMP_BACKUP_DIR}/${ENCRYPTED_NAME}" "${TARGET_USER}@${TARGET_SERVER}:${TARGET_PATH}"
 done
 
-# 4. Cleanup
-echo "Cleaning up..."
-rm -f "${TMP_BACKUP_DIR}/${ARCHIVE_NAME}" "${TMP_BACKUP_DIR}/${ENCRYPTED_NAME}"
+# 4. Cleanup: done by the trap above.
 
 echo "Backup completed successfully at $(date)."

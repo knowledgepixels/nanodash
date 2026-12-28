@@ -48,7 +48,7 @@ public class InlinePreviewPanel extends Panel {
         feedbackPanel.setOutputMarkupId(true);
         add(feedbackPanel);
 
-        Form<Void> form = new Form<>("form");
+        Form<Void> form = new NanodashForm<>("form");
         add(form);
 
         // As on the preview page: the protected marker is part of the signed nanopublication,
