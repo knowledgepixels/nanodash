@@ -60,6 +60,22 @@ public class ViewDisplayMenu extends BaseDisplayMenu {
      * @param viewActions  the view-level actions to show as top entries (may be empty)
      */
     public ViewDisplayMenu(String id, ViewDisplay viewDisplay, QueryRef queryRef, AbstractResourceWithProfile pageResource, List<QueryResult.MenuAction> viewActions) {
+        this(id, viewDisplay, queryRef, pageResource, viewActions, false);
+    }
+
+    /**
+     * Constructs a ViewDisplayMenu, with or without the entry for taking the view's figure
+     * away as a file.
+     *
+     * @param id           the Wicket component ID
+     * @param viewDisplay  the view display this menu acts on
+     * @param queryRef     the query reference used by this view display, or null for a query-less view
+     * @param pageResource the page-level resource used to determine whether "adjust" is visible
+     * @param viewActions  the view-level actions to show as top entries (may be empty)
+     * @param svgDownload  whether to offer "download as SVG": for a view that is one figure,
+     *                     which script/nanodash.js then finds beside this menu and saves
+     */
+    public ViewDisplayMenu(String id, ViewDisplay viewDisplay, QueryRef queryRef, AbstractResourceWithProfile pageResource, List<QueryResult.MenuAction> viewActions, boolean svgDownload) {
         super(id);
 
         // View-level actions become the top entries of the menu, followed by a
@@ -121,6 +137,10 @@ public class ViewDisplayMenu extends BaseDisplayMenu {
         } else {
             addEntry("fullScreen", new WebMarkupContainer("fullScreen").setVisible(false));
         }
+
+        // Handled in the browser (script/nanodash.js), which has the figure as it stands on
+        // the page; the link itself leads nowhere.
+        addEntry("downloadSvg", new WebMarkupContainer("downloadSvg").setVisible(svgDownload));
 
         IRI nanopubId = viewDisplay.getNanopubId();
 

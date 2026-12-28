@@ -11,6 +11,7 @@ import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.link.AbstractLink;
 import org.apache.wicket.markup.html.link.BookmarkablePageLink;
+import org.apache.wicket.markup.html.link.ExternalLink;
 import org.apache.wicket.markup.html.list.ListItem;
 import org.apache.wicket.markup.html.list.ListView;
 import org.apache.wicket.model.Model;
@@ -73,6 +74,17 @@ public class QueryResultSvg extends QueryResult {
                         item.getModelObject(), queryRef,
                         resourceWithProfile != null ? resourceWithProfile : pageResource,
                         contextId, partId, refRoot, postPublishTab);
+                String svg = item.getModelObject().get("svg");
+                if (hasFigure(item.getModelObject()) && !isSingleFigure()) {
+                    // Several figures, so each gets its own download; a view that is one
+                    // figure has it in the view's menu instead (see offersSvgDownload).
+                    // Handled in the browser (script/nanodash.js), which saves the figure
+                    // as it stands on the page; the link itself leads nowhere.
+                    ExternalLink downloadLink = new ExternalLink("link", "#");
+                    downloadLink.add(new AttributeAppender("class", " svg-download"));
+                    downloadLink.setBody(Model.of("<span class=\"actionmenu-icon\">⤓</span>download as SVG")).setEscapeModelStrings(false);
+                    links.add(downloadLink);
+                }
                 String npId = item.getModelObject().get("np");
                 if (npId != null && !npId.isBlank()) {
                     BookmarkablePageLink<Void> sourceLink = new BookmarkablePageLink<>("link", ExplorePage.class,
@@ -87,12 +99,27 @@ public class QueryResultSvg extends QueryResult {
                     header.add(new EntryActionMenu("pnp", links));
                 }
                 item.add(header);
-                String svg = item.getModelObject().get("svg");
                 item.add(new Label("content", svg == null ? null : withNavParamsInHtmlLinks(Utils.sanitizeSvg(svg))).setEscapeModelStrings(false));
             }
         });
         container.add(new Label("no-records", emptyNote()).setVisible(response.getData().isEmpty()));
         add(container);
+    }
+
+    private static boolean hasFigure(ApiResponseEntry row) {
+        String svg = row.get("svg");
+        return svg != null && !svg.isBlank();
+    }
+
+    private boolean isSingleFigure() {
+        return response.getData().size() == 1;
+    }
+
+    // A view that is one figure — the usual case — offers the download for the view as a
+    // whole, rather than growing a second menu in the corner of the figure just for that.
+    @Override
+    protected boolean offersSvgDownload() {
+        return isSingleFigure() && hasFigure(response.getData().get(0));
     }
 
 }
