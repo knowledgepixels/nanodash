@@ -160,6 +160,13 @@ public class QueryResultNetwork extends QueryResult {
         });
     }
 
+    // The diagram is one figure, so the download is offered for the view as a whole. An
+    // empty result draws nothing, and has nothing to download.
+    @Override
+    protected boolean offersSvgDownload() {
+        return !graphModel.getObject().isEmpty();
+    }
+
     /**
      * The page a node or edge leads to on click: the IRI's own page under this view's
      * navigation context, so the destination's back-link leads back here.

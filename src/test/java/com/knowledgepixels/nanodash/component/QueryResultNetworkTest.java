@@ -8,10 +8,12 @@ import com.knowledgepixels.nanodash.WicketApplication;
 import de.agilecoders.wicket.webjars.request.resource.WebjarsJavaScriptResourceReference;
 import org.apache.wicket.Component;
 import org.apache.wicket.util.tester.WicketTester;
+import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.nanopub.Nanopub;
 import org.nanopub.extra.services.ApiResponse;
 import org.nanopub.extra.services.QueryRef;
 
@@ -66,6 +68,11 @@ class QueryResultNetworkTest {
 
     private static ViewDisplay viewDisplay() {
         View view = mock(View.class);
+        // The view's menu, which a network view always has for its download, links to the
+        // view's source.
+        Nanopub nanopub = mock(Nanopub.class);
+        when(nanopub.getUri()).thenReturn(SimpleValueFactory.getInstance().createIRI("https://example.org/np/network-view-np"));
+        when(view.getNanopub()).thenReturn(nanopub);
         ViewDisplay viewDisplay = mock(ViewDisplay.class);
         when(viewDisplay.getView()).thenReturn(view);
         when(viewDisplay.getTitle()).thenReturn("🕸 Test network");
@@ -128,6 +135,22 @@ class QueryResultNetworkTest {
         assertTrue(html.contains("data-iri=\"https://w3id.org/kpxl/gen/terms/Space\""), html);
     }
 
+    /**
+     * The diagram can be taken away as an SVG file (issue #1000). The entry is all the
+     * server contributes — the file is made in the browser, from the layout on screen — and
+     * it is there even for a view shown without a display of its own, as on the full-screen
+     * page, which would otherwise have no menu to put it in.
+     */
+    @Test
+    void theDiagramCanBeDownloadedAsSvg() {
+        String html = render(response(
+                new String[]{"source", "target"},
+                new String[]{"https://example.org/a", "https://example.org/b"}));
+
+        assertTrue(html.contains("class=\"svg-download\""), html);
+        assertTrue(html.contains("download as SVG"), html);
+    }
+
     @Test
     void untypedNodesGetNoLegend() {
         String html = render(response(
@@ -143,6 +166,8 @@ class QueryResultNetworkTest {
 
         assertTrue(html.contains("(nothing found)"), html);
         assertFalse(html.contains("network-view-content"), html);
+        // No diagram, so nothing to download either.
+        assertFalse(html.contains("svg-download"), html);
     }
 
     /**

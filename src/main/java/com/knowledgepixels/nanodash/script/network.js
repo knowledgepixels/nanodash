@@ -50,26 +50,41 @@ function prefersReducedMotion() {
   return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 
+/* What a node, an edge and their captions look like. Named, because the diagram is drawn
+   twice from them: by the engine on its canvas, and by networkToSvg below for a download,
+   which has to come out looking like what was on screen. */
+var NODE_SIZE = 12;
+var NODE_BORDER = 1;
+var NODE_FONT_SIZE = 13;
+var NODE_FONT_COLOR = "#222";
+var NODE_LABEL_WIDTH = 150;
+var EDGE_COLOR = "#b8b8b8";
+var EDGE_WIDTH = 1;
+var EDGE_FONT_SIZE = 11;
+var EDGE_FONT_COLOR = "#666";
+var EDGE_FONT_HALO = 3;
+var ARROW_SCALE = 0.55;
+
 /* Repulsion has to grow with the graph, or everything past a few dozen nodes collapses into
    an unreadable ball in the middle. The numbers come from trying the real data. */
 function networkOptions(nodeCount, edgeCount) {
   return {
     nodes: {
       shape: "dot",
-      size: 12,
-      borderWidth: 1,
-      font: {size: 13, face: NETWORK_FONT, color: "#222"},
+      size: NODE_SIZE,
+      borderWidth: NODE_BORDER,
+      font: {size: NODE_FONT_SIZE, face: NETWORK_FONT, color: NODE_FONT_COLOR},
       /* Captions are wrapped rather than left to run into each other: a label of any
          length is one node's width wide, and the layout can keep nodes apart. */
-      widthConstraint: {maximum: 150}
+      widthConstraint: {maximum: NODE_LABEL_WIDTH}
     },
     edges: {
-      arrows: {to: {enabled: true, scaleFactor: 0.55}},
-      color: {color: "#b8b8b8", highlight: "#707070", hover: "#707070"},
-      font: {size: 11, face: NETWORK_FONT, color: "#666", strokeWidth: 3, strokeColor: "#fff",
-        align: "middle"},
+      arrows: {to: {enabled: true, scaleFactor: ARROW_SCALE}},
+      color: {color: EDGE_COLOR, highlight: "#707070", hover: "#707070"},
+      font: {size: EDGE_FONT_SIZE, face: NETWORK_FONT, color: EDGE_FONT_COLOR,
+        strokeWidth: EDGE_FONT_HALO, strokeColor: "#fff", align: "middle"},
       smooth: {type: "continuous"},
-      width: 1
+      width: EDGE_WIDTH
     },
     physics: {
       solver: "barnesHut",
@@ -201,6 +216,8 @@ function drawNetwork(container, graph, spinner) {
       id: n.id,
       label: n.label,
       title: n.title ? networkTooltip(n.title) : undefined,
+      desc: n.title,
+      fill: n.color,
       color: {background: n.color, border: n.color, highlight: {background: n.color, border: "#333"}}
     };
   });
@@ -217,14 +234,17 @@ function drawNetwork(container, graph, spinner) {
       from: e.from,
       to: e.to,
       label: withLabels ? e.label : undefined,
-      title: e.title ? networkTooltip(e.title) : undefined
+      title: e.title ? networkTooltip(e.title) : undefined,
+      desc: e.title
     };
   });
 
   var network = new vis.Network(container,
       {nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges)},
       networkOptions(nodes.length, edges.length));
-  networkInstances.push({el: container, net: network});
+  /* What was handed to the engine is kept beside it: a download is drawn from the same
+     nodes and edges, at the positions the engine has them in by then. */
+  networkInstances.push({el: container, net: network, nodes: nodes, edges: edges});
 
   /* The spinner, back in the box the library just emptied, until there is something in it
      to look at instead. */
@@ -341,6 +361,260 @@ function drawNetwork(container, graph, spinner) {
     container.style.cursor = "default";
     showStatus(null);
   });
+}
+
+/* The diagram as a figure of its own (issue #1000): an SVG element drawn from the nodes and
+   edges the engine was given, at the positions it has them in now — so whatever the reader
+   has dragged into place is what they get. It is drawn here rather than recorded off the
+   canvas, which could only yield what a canvas knows: outlines, with no telling a node from
+   its caption. This way a caption is text that can be edited and searched, a node is one
+   group with its hover text as its title, and the whole graph is in the file, not just the
+   part of it the box happened to show. The geometry follows the engine's own — the same
+   curve for an edge, the same arrowhead, the same place for a caption — with one liberty:
+   an arrow ends on the node's circle, where the engine stops it at the circle's bounding
+   square and leaves a gap on the diagonals.
+   Returns null for a container nothing has been drawn in. */
+function networkToSvg(container) {
+  var entry = null;
+  for (var i = 0; i < networkInstances.length; i++) {
+    if (networkInstances[i].el === container) entry = networkInstances[i];
+  }
+  if (!entry) return null;
+
+  var NS = "http://www.w3.org/2000/svg";
+  var positions = entry.net.getPositions();
+  var measure = document.createElement("canvas").getContext("2d");
+  var bounds = {x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity};
+
+  function grow(x, y, margin) {
+    var m = margin || 0;
+    bounds.x1 = Math.min(bounds.x1, x - m);
+    bounds.y1 = Math.min(bounds.y1, y - m);
+    bounds.x2 = Math.max(bounds.x2, x + m);
+    bounds.y2 = Math.max(bounds.y2, y + m);
+  }
+
+  /* Two decimals are finer than anything that can be seen, and a third of the file. */
+  function num(v) {
+    return String(Math.round(v * 100) / 100);
+  }
+
+  function el(name, attrs, parent, text) {
+    var node = document.createElementNS(NS, name);
+    for (var key in attrs) {
+      if (attrs[key] !== undefined && attrs[key] !== null) node.setAttribute(key, attrs[key]);
+    }
+    if (text !== undefined) node.textContent = text;
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  function textWidth(text, size) {
+    measure.font = size + "px " + NETWORK_FONT;
+    return measure.measureText(text).width;
+  }
+
+  /* A caption broken the way the engine breaks it: at spaces, into lines no wider than a
+     node's caption may be, and inside a word only where the word alone is too long. */
+  function wrap(text, size, maxWidth) {
+    var lines = [];
+    String(text).split("\n").forEach(function (paragraph) {
+      var line = "";
+      paragraph.split(" ").forEach(function (word) {
+        var candidate = line ? line + " " + word : word;
+        if (textWidth(candidate, size) <= maxWidth) {
+          line = candidate;
+          return;
+        }
+        if (line) lines.push(line);
+        while (word.length > 1 && textWidth(word, size) > maxWidth) {
+          var cut = word.length - 1;
+          while (cut > 1 && textWidth(word.slice(0, cut), size) > maxWidth) cut--;
+          lines.push(word.slice(0, cut));
+          word = word.slice(cut);
+        }
+        line = word;
+      });
+      lines.push(line);
+    });
+    return lines;
+  }
+
+  /* The control point of an edge's curve: the engine's "continuous" one, which leaves the
+     source on a diagonal and bends once towards the target. */
+  function viaPoint(from, to) {
+    var dx = Math.abs(from.x - to.x);
+    var dy = Math.abs(from.y - to.y);
+    var step = 0.5 * Math.max(dx, dy);
+    var x = from.x + (from.x > to.x ? -step : step);
+    var y = from.y + (from.y >= to.y ? -step : step);
+    if (dx <= dy) {
+      x = from.x <= to.x ? Math.min(x, to.x) : Math.max(x, to.x);
+    } else {
+      y = from.y >= to.y ? Math.max(y, to.y) : Math.min(y, to.y);
+    }
+    return {x: x, y: y};
+  }
+
+  function curvePoint(from, via, to, t) {
+    var u = 1 - t;
+    return {
+      x: u * u * from.x + 2 * u * t * via.x + t * t * to.x,
+      y: u * u * from.y + 2 * u * t * via.y + t * t * to.y
+    };
+  }
+
+  var svg = el("svg", {"font-family": NETWORK_FONT});
+  var edgeLayer = el("g", {fill: "none", stroke: EDGE_COLOR, "stroke-width": EDGE_WIDTH}, svg);
+  var edgeLabelLayer = el("g", {
+    "font-size": EDGE_FONT_SIZE, fill: EDGE_FONT_COLOR, "text-anchor": "middle",
+    stroke: "#fff", "stroke-width": EDGE_FONT_HALO, "stroke-linejoin": "round", "paint-order": "stroke"
+  }, svg);
+  var nodeLayer = el("g", {"font-size": NODE_FONT_SIZE, "text-anchor": "middle"}, svg);
+
+  var reach = NODE_SIZE + NODE_BORDER;
+  var arrowLength = 15 * ARROW_SCALE + 3 * EDGE_WIDTH;
+
+  entry.edges.forEach(function (edge) {
+    var from = positions[edge.from];
+    var to = positions[edge.to];
+    if (!from || !to) return;
+    var group = el("g", {}, edgeLayer);
+    if (edge.desc) el("title", {}, group, edge.desc);
+    var labelAt;
+    var labelAngle = 0;
+
+    if (edge.from === edge.to) {
+      /* An edge from a node to itself is a ring at its upper right, as on screen. It gets
+         no arrowhead: there is only one way round it could be read. */
+      var offset = (NODE_SIZE * Math.SQRT2 + NODE_BORDER) * Math.SQRT1_2;
+      var ring = {x: from.x + offset, y: from.y - offset, r: 20};
+      el("circle", {cx: num(ring.x), cy: num(ring.y), r: ring.r}, group);
+      grow(ring.x, ring.y, ring.r);
+      labelAt = {x: ring.x + ring.r * Math.SQRT1_2, y: ring.y - ring.r * Math.SQRT1_2};
+    } else {
+      var via = viaPoint(from, to);
+      el("path", {
+        d: "M" + num(from.x) + " " + num(from.y) + "Q" + num(via.x) + " " + num(via.y)
+            + " " + num(to.x) + " " + num(to.y)
+      }, group);
+      [0.25, 0.5, 0.75].forEach(function (t) {
+        var p = curvePoint(from, via, to, t);
+        grow(p.x, p.y);
+      });
+
+      /* The arrowhead sits where the curve meets the target's circle, found by halving:
+         the curve only gets closer to its target on the way there. It points along the
+         curve's last stretch rather than at the centre, since the curve arrives at a slant. */
+      var distance = Math.hypot(to.x - from.x, to.y - from.y);
+      if (distance > 2 * reach) {
+        var low = 0;
+        var high = 1;
+        for (var step = 0; step < 20; step++) {
+          var middle = (low + high) / 2;
+          var p = curvePoint(from, via, to, middle);
+          if (Math.hypot(to.x - p.x, to.y - p.y) > reach) low = middle;
+          else high = middle;
+        }
+        var tip = curvePoint(from, via, to, low);
+        var guide = curvePoint(from, via, to, Math.max(0, low - arrowLength / distance));
+        var angle = Math.atan2(tip.y - guide.y, tip.x - guide.x);
+        var cos = Math.cos(angle);
+        var sin = Math.sin(angle);
+        var points = [[0, 0], [-1, 0.3], [-0.9, 0], [-1, -0.3]].map(function (c) {
+          var x = c[0] * arrowLength;
+          var y = c[1] * arrowLength;
+          return num(tip.x + x * cos - y * sin) + "," + num(tip.y + x * sin + y * cos);
+        });
+        el("polygon", {points: points.join(" "), fill: EDGE_COLOR, stroke: "none"}, group);
+      }
+
+      labelAt = curvePoint(from, via, to, 0.5);
+      /* A caption runs along its edge, turned whichever way keeps it upright. */
+      labelAngle = Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI;
+      if (labelAngle > 90) labelAngle -= 180;
+      if (labelAngle < -90) labelAngle += 180;
+    }
+
+    if (edge.label) {
+      var label = el("text", {
+        transform: "translate(" + num(labelAt.x) + " " + num(labelAt.y) + ")"
+            + (labelAngle ? " rotate(" + num(labelAngle) + ")" : ""),
+        /* Centred on the line by hand: the attribute that would say so is one that
+           drawing programs do not all read. */
+        y: num(EDGE_FONT_SIZE * 0.35)
+      }, edgeLabelLayer, edge.label);
+      if (edge.desc) el("title", {}, label, edge.desc);
+      grow(labelAt.x, labelAt.y, textWidth(edge.label, EDGE_FONT_SIZE) / 2 + EDGE_FONT_HALO);
+    }
+  });
+
+  entry.nodes.forEach(function (node) {
+    var at = positions[node.id];
+    if (!at) return;
+    /* A node is its IRI, and in a file that is where it can lead: the page it opens on
+       screen belongs to this site and to the reader's place in it. */
+    var linked = /^https?:\/\//.test(node.id);
+    var group = el(linked ? "a" : "g", linked ? {href: node.id} : {}, nodeLayer);
+    if (node.desc) el("title", {}, group, node.desc);
+    el("circle", {
+      cx: num(at.x), cy: num(at.y), r: NODE_SIZE,
+      fill: node.fill, stroke: node.fill, "stroke-width": NODE_BORDER
+    }, group);
+    grow(at.x, at.y, reach);
+    if (!node.label) return;
+    var lines = wrap(node.label, NODE_FONT_SIZE, NODE_LABEL_WIDTH);
+    /* The engine hangs the first line this far under the node's centre; the last term is
+       the way from the top of a line of text down to its baseline. */
+    var baseline = at.y + NODE_SIZE + NODE_FONT_SIZE / 2 + 4 + NODE_FONT_SIZE * 0.8;
+    var text = el("text", {fill: NODE_FONT_COLOR}, group);
+    lines.forEach(function (line, n) {
+      var y = baseline + n * NODE_FONT_SIZE;
+      el("tspan", {x: num(at.x), y: num(y)}, text, line);
+      grow(at.x, y, 0);
+      var half = textWidth(line, NODE_FONT_SIZE) / 2;
+      grow(at.x - half, y - NODE_FONT_SIZE);
+      grow(at.x + half, y + NODE_FONT_SIZE * 0.3);
+    });
+  });
+
+  if (bounds.x1 === Infinity) return null;
+
+  /* The legend comes along, under the diagram: without it the colours of a figure taken
+     out of its page stand for nothing. Read off the page, where the view has it. */
+  var legend = container.parentNode && container.parentNode.querySelectorAll(".network-view-legend-entry");
+  if (legend && legend.length) {
+    var LEGEND_FONT_SIZE = 12;
+    var legendLayer = el("g", {"font-size": LEGEND_FONT_SIZE, fill: "#666"}, svg);
+    var left = bounds.x1;
+    var right = Math.max(bounds.x2, left + 360);
+    var lx = left;
+    var ly = bounds.y2 + 28;
+    for (var l = 0; l < legend.length; l++) {
+      var swatch = legend[l].querySelector(".network-view-swatch");
+      var name = legend[l].textContent.trim();
+      var entryWidth = 14 + textWidth(name, LEGEND_FONT_SIZE);
+      if (lx > left && lx + entryWidth > right) {
+        lx = left;
+        ly += LEGEND_FONT_SIZE + 8;
+      }
+      el("circle", {
+        cx: num(lx + 5), cy: num(ly - LEGEND_FONT_SIZE * 0.35), r: 5,
+        fill: swatch ? swatch.style.backgroundColor : "#999"
+      }, legendLayer);
+      el("text", {x: num(lx + 14), y: num(ly)}, legendLayer, name);
+      grow(lx + entryWidth, ly, 4);
+      lx += entryWidth + 18;
+    }
+  }
+
+  var PADDING = 16;
+  var width = Math.ceil(bounds.x2 - bounds.x1 + 2 * PADDING);
+  var height = Math.ceil(bounds.y2 - bounds.y1 + 2 * PADDING);
+  svg.setAttribute("width", width);
+  svg.setAttribute("height", height);
+  svg.setAttribute("viewBox", num(bounds.x1 - PADDING) + " " + num(bounds.y1 - PADDING) + " " + width + " " + height);
+  return svg;
 }
 
 /* Idempotent, because it runs again after every Wicket AJAX call: a view that is already

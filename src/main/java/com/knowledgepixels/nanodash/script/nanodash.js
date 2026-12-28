@@ -217,6 +217,83 @@ window.addEventListener("resize", function () {
   svgZoomTimer = setTimeout(addSvgZoomControls, 200);
 });
 
+/* Figures as files (issue #1000). An SVG view's figure and a network view's diagram can be
+   taken away as an SVG file, from a "download as SVG" entry in the menu beside them. Nothing
+   is asked of the server: what is saved is what is on the page, which for a network is the
+   layout the reader is looking at, dragged nodes and all. Delegated from the document, so
+   views arriving with a Wicket AJAX response are covered without any wiring of their own. */
+var XLINK_NS = "http://www.w3.org/1999/xlink";
+
+/* A figure embedded in a page leans on the page: for the font its text is set in, and for
+   what its links are relative to — a path on this site, or a section of this page. A copy
+   that is to stand alone gets both written into it, the links against the address the page
+   can be shared under rather than the one this visit happens to have. */
+function standaloneSvg(svg) {
+  var copy = svg.cloneNode(true);
+  var style = window.getComputedStyle(svg);
+  if (!copy.hasAttribute("font-family")) copy.setAttribute("font-family", style.fontFamily);
+  if (!copy.hasAttribute("font-size")) copy.setAttribute("font-size", style.fontSize);
+  var base = shareableUrl();
+  copy.querySelectorAll("a").forEach(function (a) {
+    var href = a.getAttribute("href");
+    if (href) a.setAttribute("href", new URL(href, base).href);
+    var xlinkHref = a.getAttributeNS(XLINK_NS, "href");
+    if (xlinkHref) a.setAttributeNS(XLINK_NS, "xlink:href", new URL(xlinkHref, base).href);
+  });
+  return copy;
+}
+
+/* What the file is called: the figure's own heading where it has one, otherwise that of
+   the view it belongs to — the nearest panel around it — reduced to what is safe and
+   pleasant in a file name. */
+function figureFileName(scope) {
+  var title = "";
+  var own = scope.querySelector("h5");
+  if (own) title = own.textContent.trim();
+  for (var el = scope; el && !title; el = el.parentElement) {
+    if (!el.querySelector(":scope > .paneltitlerow")) continue;
+    var heading = el.querySelector(":scope > .paneltitlerow h4");
+    if (heading) title = sectionTitle(heading);
+    break;
+  }
+  var slug = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+  return (slug || "figure") + ".svg";
+}
+
+function saveSvg(svg, fileName) {
+  var source = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(svg);
+  var url = URL.createObjectURL(new Blob([source], {type: "image/svg+xml"}));
+  var link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(function () {
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
+
+document.addEventListener("click", function (event) {
+  var link = event.target.closest ? event.target.closest("a.svg-download") : null;
+  if (!link) return;
+  event.preventDefault();
+  /* The entry says nothing about which figure it is for; it is the one it sits beside,
+     which is the first thing found on the way out from it. */
+  for (var scope = link.parentElement; scope; scope = scope.parentElement) {
+    var network = scope.querySelector(".network-view-content");
+    var figure = scope.querySelector(".svg-view-content svg");
+    if (!network && !figure) continue;
+    /* A network is drawn on a canvas, so its SVG has to be made: network.js, which drew
+       it, does that. It has nothing to give for a diagram that is still loading. */
+    var svg = figure ? standaloneSvg(figure)
+        : (typeof networkToSvg === "function" ? networkToSvg(network) : null);
+    if (svg) saveSvg(svg, figureFileName(scope));
+    else showToast("This diagram is not drawn yet");
+    return;
+  }
+});
+
 /* Scrolling to a section that isn't there yet. Most view displays load over Ajax after
    the initial render, so at the moment the browser handles the fragment its target
    often does not exist. We therefore keep re-scrolling to it as sections arrive, until

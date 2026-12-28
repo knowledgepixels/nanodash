@@ -19,6 +19,8 @@ import org.nanopub.extra.services.QueryRef;
 import java.lang.reflect.Field;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
+import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
+import org.nanopub.Nanopub;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -95,6 +97,11 @@ class ApiResultComponentHideWhenEmptyTest {
     private static ViewDisplay viewDisplay() {
         View view = mock(View.class);
         when(view.getTitle()).thenReturn(TITLE);
+        // A network view with something in it has a menu, for its download, and the menu
+        // links to the view's source.
+        Nanopub nanopub = mock(Nanopub.class);
+        when(nanopub.getUri()).thenReturn(SimpleValueFactory.getInstance().createIRI("https://example.org/np/network-view-np"));
+        when(view.getNanopub()).thenReturn(nanopub);
         return new ViewDisplay(view);
     }
 

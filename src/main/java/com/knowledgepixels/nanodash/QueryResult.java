@@ -249,8 +249,9 @@ public abstract class QueryResult extends Panel {
             // they now live as the top entries of the view's dropdown menu instead.
             add(new Label("buttons").setVisible(false));
             if (showViewDisplayMenu) {
-                if (viewDisplay.getNanopubId() != null || !menuActions.isEmpty()) {
-                    add(new ViewDisplayMenu("np", viewDisplay, queryRef, pageResource, menuActions));
+                boolean svgDownload = offersSvgDownload();
+                if (viewDisplay.getNanopubId() != null || !menuActions.isEmpty() || svgDownload) {
+                    add(new ViewDisplayMenu("np", viewDisplay, queryRef, pageResource, menuActions, svgDownload));
                 } else {
                     add(new Label("np").setVisible(false));
                 }
@@ -258,6 +259,17 @@ public abstract class QueryResult extends Panel {
             finalized = true;
         }
         super.onBeforeRender();
+    }
+
+    /**
+     * Whether this view, as a whole, is one figure that can be taken away as an SVG file,
+     * which puts "download as SVG" in its menu — and gives it a menu where it would
+     * otherwise have none, as on the full-screen page, where a view has no display.
+     *
+     * @return true if the view's menu should offer the download
+     */
+    protected boolean offersSvgDownload() {
+        return false;
     }
 
     /**

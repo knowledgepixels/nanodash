@@ -107,6 +107,21 @@ per-figure heading and no source link; the view's own title still shows. Each ou
 `svg:Svg` in the graph becomes one figure, in a stable order, and an `<svg>` nested
 inside another is rendered in place rather than a second time on its own.
 
+## Download as SVG
+
+A figure can be saved as an SVG file from a **download as SVG** menu entry
+([#1000](https://github.com/knowledgepixels/nanodash/issues/1000)): in the view's dropdown
+menu where the view is one figure, and in each figure's own menu where it has several. The
+file is named after the figure's `title`, or after the view where the figure has none.
+
+What is saved is the figure as it stands on the page, that is, after
+[sanitization](#sanitization). Two things the page supplies are written into the copy so
+that it stands alone: the font (`font-family` and `font-size` on the root element, unless
+the figure sets its own) and the targets of its links, which are made absolute — a
+site-internal path or a `#section` link would lead nowhere from a file. The page's link
+colours are not: they come from its stylesheet, so a link in the file has whatever `fill`
+the query gave it.
+
 ## Sanitization
 
 The markup is sanitized server-side (`Utils.sanitizeSvg`) to a **static SVG

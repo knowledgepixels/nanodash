@@ -99,6 +99,20 @@ the graph travels as ordinary result cells.
   left where they are and still draggable. A reader whose system asks for reduced motion gets
   the whole layout computed before the first frame instead, as before.
 
+## Download as SVG
+
+The view's dropdown menu has a **download as SVG** entry, which saves the diagram as an SVG
+file named after the view ([#1000](https://github.com/knowledgepixels/nanodash/issues/1000)).
+The file is made in the browser from the layout on screen, so the nodes are where they are
+at that moment — including wherever they were dragged to. Arrange first, then download.
+
+It is the whole graph, not the part of it the box happens to show, at the diagram's own
+scale; zoom and pan do not affect it. Captions are text (editable and searchable in a
+drawing program), each node is a link to its own IRI where that is an `http(s)` one, the
+hover texts travel along as `<title>` elements, and the colour legend sits under the
+diagram. The font is named, not embedded, so a program without Inter sets the captions in
+its own sans-serif.
+
 ## Limits
 
 - **No per-row entry actions.** A `gen:ViewEntryAction` needs a row of its own to hang a
@@ -111,7 +125,8 @@ the graph travels as ordinary result cells.
   drawn, and the view says so when a result was cut short.
 - **Not in the document export as a diagram.** A layout computed in the browser cannot
   travel into an RTF or PDF, so the export lists the edges as a table instead — every
-  column of them, the `_desc` ones included, since a table has nothing to hover.
+  column of them, the `_desc` ones included, since a table has nothing to hover. The
+  diagram itself is taken away from the page instead: see [Download as SVG](#download-as-svg).
 
 ## Authoring notes
 
