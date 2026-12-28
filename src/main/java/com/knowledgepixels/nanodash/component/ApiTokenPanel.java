@@ -73,7 +73,7 @@ public class ApiTokenPanel extends Panel {
         });
 
         final Model<String> labelModel = Model.of("");
-        Form<Void> createForm = new Form<>("createform");
+        Form<Void> createForm = new NanodashForm<>("createform");
         createForm.add(new TextField<>("labelfield", labelModel));
         createForm.add(new AjaxButton("create") {
 

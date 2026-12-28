@@ -63,6 +63,46 @@ class NanopubElementTest {
         assertNotNull(nanopubElement);
     }
 
+    /**
+     * The elements are shared by everybody, under the URI of their nanopublication. A
+     * nanopublication whose content matches the hash in its URI can be shared that way; one
+     * that merely claims a URI cannot, or it would be shown in place of the real one.
+     */
+    @Test
+    void onlyAVerifiedNanopubIsShared() throws Exception {
+        NanopubImpl genuine = new NanopubImpl(np);
+        assertSame(NanopubElement.get(genuine), NanopubElement.get(genuine));
+        assertFalse(NanopubElement.get(genuine).isUnverified());
+
+        Nanopub unverified = TestUtils.createNanopub("https://w3id.org/np/RAnotthehashofthisnanopubnotthehashofthisnan");
+        assertNotSame(NanopubElement.get(unverified), NanopubElement.get(unverified));
+    }
+
+    /**
+     * A nanopublication that came in with a request, claiming the URI of a published one,
+     * with other content.
+     */
+    @Test
+    void anUnverifiedNanopubDoesNotReplaceTheGenuineOne() throws Exception {
+        NanopubImpl genuine = new NanopubImpl(np);
+        String uri = genuine.getUri().stringValue();
+        NanopubElement genuineElement = NanopubElement.get(genuine);
+
+        Nanopub forged = TestUtils.createNanopub(uri);
+        NanopubElement forgedElement = NanopubElement.forUnverified(forged);
+        assertTrue(forgedElement.isUnverified());
+        assertEquals(forged, forgedElement.getNanopub());
+        assertNotSame(forgedElement, NanopubElement.forUnverified(forged));
+
+        assertSame(genuineElement, NanopubElement.get(genuine));
+        assertSame(genuineElement, NanopubElement.get(forged), "the shared element for a URI stays the genuine one");
+        try (MockedStatic<Utils> utilsMockedStatic = mockStatic(Utils.class)) {
+            // Not asked: the element is in the cache.
+            utilsMockedStatic.when(() -> Utils.getNanopub(any())).thenReturn(forged);
+            assertEquals(genuine, NanopubElement.get(uri).getNanopub());
+        }
+    }
+
     @Test
     void getWithNullNanopub() {
         Nanopub nanopub = null;

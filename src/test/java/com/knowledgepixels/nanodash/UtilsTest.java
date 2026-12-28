@@ -132,16 +132,133 @@ class UtilsTest {
 
     @Test
     void sanitizeHtmlPolicyAllowsSafeHtmlElements() {
-        String rawHtml = "<p>Paragraph</p><a href=\"https://knowledgepixels.com\">Link</a><img src=\"image.jpg\">";
+        String rawHtml = "<p>Paragraph</p><a href=\"https://knowledgepixels.com\">Link</a><img src=\"https://example.org/image.jpg\">";
         String sanitizedHtml = Utils.sanitizeHtml(rawHtml);
-        assertEquals("<p>Paragraph</p><a href=\"https://knowledgepixels.com\" rel=\"nofollow\">Link</a><img src=\"image.jpg\" />", sanitizedHtml);
+        assertEquals("<p>Paragraph</p><a href=\"https://knowledgepixels.com\" rel=\"nofollow\">Link</a><img src=\"https://example.org/image.jpg\" />", sanitizedHtml);
     }
 
     @Test
     void sanitizeHtmlPolicyRemovesUnsafeAttributes() {
-        String rawHtml = "<img src=\"image.jpg\" onerror=\"alert('XSS')\">";
+        String rawHtml = "<img src=\"https://example.org/image.jpg\" onerror=\"alert('XSS')\">";
         String sanitizedHtml = Utils.sanitizeHtml(rawHtml);
-        assertEquals("<img src=\"image.jpg\" />", sanitizedHtml);
+        assertEquals("<img src=\"https://example.org/image.jpg\" />", sanitizedHtml);
+    }
+
+    /**
+     * The browser of whoever looks at a page requests its images, with their session if the
+     * address is one of this instance. So the address of an action here (publishing, say) must
+     * not get through as an image: any relative address is one of this instance, and so is one
+     * that names its host, in whatever way a browser reads as that host.
+     */
+    @Test
+    void sanitizeHtmlDropsImagesThatPointAtThisInstance() {
+        // Without a configured website URL, this instance is at http://localhost:37373/.
+        NanodashPreferences.setSettingFile(new java.io.File("target/no-such-preferences.yml"));
+        try {
+            sanitizeHtmlDropsImagesThatPointAtLocalhost();
+        } finally {
+            NanodashPreferences.setSettingFile(null);
+        }
+    }
+
+    private static void sanitizeHtmlDropsImagesThatPointAtLocalhost() {
+        for (String src : List.of(
+                "image.jpg", "/publish?1-1.-form-form&amp;x=y", "./publish", "?1-1.-form", "//localhost:37373/publish",
+                "http://localhost:37373/publish?1-1.-form-form", "https://localhost/publish", "HTTP://LOCALHOST:37373/publish",
+                "http://user@localhost:37373/publish", "http://localhost.:37373/publish", "http://localhost\\@example.org/publish",
+                "http:/localhost:37373/publish", "http:localhost:37373/publish", "http:\\\\localhost:37373/publish",
+                "http://local\thost:37373/publish", "http://%6cocalhost:37373/publish", "http://ｌｏｃａｌｈｏｓｔ:37373/publish")) {
+            String sanitized = Utils.sanitizeHtml("<p>text</p><img src=\"" + src + "\">");
+            assertEquals("<p>text</p>", sanitized, "for src: " + src);
+        }
+    }
+
+    @Test
+    void sanitizeHtmlKeepsImagesOnOtherHosts() {
+        assertEquals("<img src=\"https://example.org/a/b.png?x&#61;1\" />",
+                Utils.sanitizeHtml("<img src=\"https://example.org/a/b.png?x=1\">"));
+        assertEquals("<img src=\"http://example.org/b.png\" />",
+                Utils.sanitizeHtml("<img src=\" http://example.org/b.png \">"));
+    }
+
+    /**
+     * Images given as data: or in another scheme were never let through, and still are not.
+     */
+    @Test
+    void sanitizeHtmlDropsImagesThatAreNotOnTheWeb() {
+        for (String src : List.of("data:image/png;base64,iVBORw0KGgo=", "javascript:alert(1)", "ipfs://bafy/x.png", "file:///etc/passwd")) {
+            assertEquals("", Utils.sanitizeHtml("<img src=\"" + src + "\">"), "for src: " + src);
+        }
+    }
+
+    @Test
+    void isExternalImageUrlKnowsTheHostOfTheCurrentRequest() {
+        WicketTester tester = new WicketTester();
+        try {
+            // The tester's requests go to "localhost"; an instance can be reached under a
+            // name other than the configured one.
+            assertFalse(Utils.isExternalImageUrl("https://localhost/x.png"));
+            assertTrue(Utils.isExternalImageUrl("https://example.org/x.png"));
+        } finally {
+            tester.destroy();
+        }
+    }
+
+    @Test
+    void isHttpUrlTakesWebAddressesOnly() {
+        assertTrue(Utils.isHttpUrl("https://nanodash.example.org/"));
+        assertTrue(Utils.isHttpUrl("http://localhost:37373"));
+        for (String url : List.of("javascript:alert(1)", "data:text/html,x", "ipfs://bafy", "did:example:123", "/publish",
+                "https://", "https:///x", "nanodash.example.org", "https://exa mple.org", "")) {
+            assertFalse(Utils.isHttpUrl(url), url);
+        }
+        assertFalse(Utils.isHttpUrl(null));
+    }
+
+    @Test
+    void isLocalRedirectUrlTakesAddressesOfThisInstanceOnly() {
+        // Without a configured website URL, this instance is at http://localhost:37373/.
+        NanodashPreferences.setSettingFile(new java.io.File("target/no-such-preferences.yml"));
+        try {
+            isLocalRedirectUrlTakesAddressesOfLocalhostOnly();
+        } finally {
+            NanodashPreferences.setSettingFile(null);
+        }
+    }
+
+    private static void isLocalRedirectUrlTakesAddressesOfLocalhostOnly() {
+        for (String url : List.of("/user?id=https%3A%2F%2Forcid.org%2F0000-0002-1825-0097&tab=about", "/connector/ios/np", "/",
+                "http://localhost:37373", "http://localhost:37373/space?id=x", "http://localhost:37373?x=y")) {
+            assertTrue(Utils.isLocalRedirectUrl(url), url);
+        }
+        for (String url : List.of("https://evil.example/", "//evil.example/", "/\\evil.example/", "\\\\evil.example", "http://localhost:37373.evil.example/",
+                "http://localhost:37373@evil.example/", "http://localhost:3737", "javascript:alert(1)", "user?id=x", "/a\tb", " /x", "")) {
+            assertFalse(Utils.isLocalRedirectUrl(url), url);
+        }
+        assertFalse(Utils.isLocalRedirectUrl(null));
+    }
+
+    @Test
+    void toJsStringLeavesNoWayOutOfTheLiteral() {
+        assertEquals("\"plain\"", Utils.toJsString("plain"));
+        String literal = Utils.toJsString("a'b\"c\\d\ne</script>\u2028f");
+        for (String raw : List.of("'", "</script>", "\n", "\u2028")) {
+            assertFalse(literal.contains(raw), literal);
+        }
+        // The backslash and the quotation mark are there, but escaped.
+        assertTrue(literal.contains("\\\\d"), literal);
+        assertTrue(literal.contains("b\\\"c"), literal);
+        assertTrue(literal.startsWith("\"") && literal.endsWith("\""), literal);
+        assertEquals("\"\"", Utils.toJsString(null));
+    }
+
+    @Test
+    void getUriLinkGivesNoHrefToWhatIsNotAUri() {
+        for (String uri : List.of("javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", "just text")) {
+            ExternalLink el = Utils.getUriLink("uri", uri);
+            assertEquals("", el.getDefaultModelObject(), uri);
+        }
+        assertEquals("https://example.org/x", Utils.getUriLink("uri", "https://example.org/x").getDefaultModelObject());
     }
 
     @Test
@@ -199,9 +316,9 @@ class UtilsTest {
     void sanitizeHtmlLeavesHtmlSelfClosedElementsAlone() {
         // Only SVG element names are expanded to explicit end tags; HTML void
         // elements (and element names that merely start with an SVG one) are not.
-        String sanitized = Utils.sanitizeHtml("<p>a<br/>b</p><img src=\"x.png\"/>");
+        String sanitized = Utils.sanitizeHtml("<p>a<br/>b</p><img src=\"https://example.org/x.png\"/>");
         assertFalse(sanitized.contains("</br>"), "unexpected: " + sanitized);
-        assertEquals("<p>a<br />b</p><img src=\"x.png\" />", sanitized);
+        assertEquals("<p>a<br />b</p><img src=\"https://example.org/x.png\" />", sanitized);
     }
 
     @Test

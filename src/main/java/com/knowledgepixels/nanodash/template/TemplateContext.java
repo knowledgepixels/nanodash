@@ -54,6 +54,7 @@ public class TemplateContext implements Serializable {
     private Map<IRI, String> labels;
     private FillMode fillMode = null;
     private String navigationContextId;
+    private boolean lookupApiChecksEnabled = true;
 
     /**
      * Constructor for creating a new template context for filling a template.
@@ -79,10 +80,27 @@ public class TemplateContext implements Serializable {
         this(contextType, templateId, componentId, null, existingNanopub);
     }
 
+    /**
+     * Constructor for creating a new template context for a template that is not registered,
+     * such as the template of a preview, which is known to the page showing it only.
+     *
+     * @param contextType     the type of context
+     * @param template        the template to fill
+     * @param componentId     the ID of the component that will use this context
+     * @param targetNamespace the target namespace for the template, can be null to use the default namespace
+     */
+    public TemplateContext(ContextType contextType, Template template, String componentId, String targetNamespace) {
+        this(contextType, template, componentId, targetNamespace, null);
+    }
+
     private TemplateContext(ContextType contextType, String templateId, String componentId, String targetNamespace, Nanopub existingNanopub) {
-        this.contextType = contextType;
         // TODO: check whether template is of correct type:
-        this.template = TemplateData.get().getTemplate(templateId);
+        this(contextType, TemplateData.get().getTemplate(templateId), componentId, targetNamespace, existingNanopub);
+    }
+
+    private TemplateContext(ContextType contextType, Template template, String componentId, String targetNamespace, Nanopub existingNanopub) {
+        this.contextType = contextType;
+        this.template = template;
         this.componentId = componentId;
         if (targetNamespace != null) {
             this.targetNamespace = targetNamespace;
@@ -197,6 +215,26 @@ public class TemplateContext implements Serializable {
      */
     public Template getTemplate() {
         return template;
+    }
+
+    /**
+     * Sets whether the lookup APIs named in this context are checked for being reachable
+     * without anybody asking for it. This is switched off for content that came in with a
+     * request, which must not make the server call the URLs it names just by being shown.
+     *
+     * @param lookupApiChecksEnabled false to leave the lookup APIs unchecked
+     */
+    public void setLookupApiChecksEnabled(boolean lookupApiChecksEnabled) {
+        this.lookupApiChecksEnabled = lookupApiChecksEnabled;
+    }
+
+    /**
+     * Tells whether the lookup APIs named in this context are checked for being reachable.
+     *
+     * @return true unless the checks have been switched off
+     */
+    public boolean isLookupApiChecksEnabled() {
+        return lookupApiChecksEnabled;
     }
 
     /**

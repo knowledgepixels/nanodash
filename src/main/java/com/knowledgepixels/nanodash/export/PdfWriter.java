@@ -1,6 +1,8 @@
 package com.knowledgepixels.nanodash.export;
 
 import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder;
+import com.openhtmltopdf.outputdevice.helper.ExternalResourceControlPriority;
+import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,10 +54,19 @@ public final class PdfWriter {
         builder.useFont(() -> PdfWriter.class.getResourceAsStream(EMOJI_FONT_RESOURCE),
                 "Noto Emoji", 400, BaseRendererBuilder.FontStyle.NORMAL, true,
                 EnumSet.of(BaseRendererBuilder.FSFontUseCase.FALLBACK_FINAL));
+        // The HTML holds content from nanopublications, whose images and other references the
+        // renderer would fetch from here, inside the server's network. So it loads nothing by
+        // address at all; an image given in the document itself, as a data: URI, still works.
+        builder.useExternalResourceAccessControl(PdfWriter::isEmbeddedResource, ExternalResourceControlPriority.RUN_BEFORE_RESOLVING_URI);
+        builder.useExternalResourceAccessControl(PdfWriter::isEmbeddedResource, ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI);
         builder.withHtmlContent(xhtml, null);
         builder.toStream(out);
         builder.run();
         return out.toByteArray();
+    }
+
+    private static boolean isEmbeddedResource(String uri, ExternalResourceType type) {
+        return uri != null && uri.regionMatches(true, 0, "data:", 0, 5);
     }
 
 }

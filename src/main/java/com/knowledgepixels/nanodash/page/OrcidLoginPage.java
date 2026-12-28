@@ -66,29 +66,63 @@ public class OrcidLoginPage extends WebPage {
      * @return the complete ORCID login URL
      */
     public static String getOrcidLoginUrl(String finalRedirectUrl) {
-        NanodashPreferences prefs = NanodashPreferences.get();
         String finalRedirectUrlHash = Utils.createSha256HexHash(finalRedirectUrl);
         redirectCache.put(finalRedirectUrlHash, finalRedirectUrl);
+        // The login starts at this page, which sends the browser on to orcid.org: the "state"
+        // value the login needs is made for the session then, when the link is actually used,
+        // rather than for everybody who is merely shown the link.
+        return MOUNT_PATH + "?redirect-hash=" + finalRedirectUrlHash;
+    }
+
+    /**
+     * Gives the URL at orcid.org that a login of the current session starts at. It carries the
+     * "state" value of the session, which orcid.org sends back with its answer.
+     *
+     * @param redirectHash the hash that stands for the URL to go to after the login
+     * @return the complete ORCID authorization URL
+     */
+    private static String getOrcidAuthorizeUrl(String redirectHash) {
+        NanodashPreferences prefs = NanodashPreferences.get();
         // orcid.org gives errors if redirect URL is too long, so we need to store
-        String redirectUrl = prefs.getWebsiteUrl() + "/orcidlogin?redirect-hash=" + finalRedirectUrlHash;
+        String redirectUrl = prefs.getWebsiteUrl() + "/orcidlogin?redirect-hash=" + Utils.urlEncode(redirectHash);
         return "https://orcid.org/oauth/authorize?" +
                "client_id=" + prefs.getOrcidClientId() + "&" +
                "response_type=code&" +
                "scope=/authenticate&" +
+               "state=" + Utils.urlEncode(NanodashSession.get().startOrcidLogin()) + "&" +
                "redirect_uri=" + Utils.urlEncode(redirectUrl);
     }
 
     /**
-     * Constructor that handles the ORCID login process.
-     * It exchanges the authorization code for an access token and redirects to the final URL.
+     * Constructor that handles the ORCID login process. Called with a redirect hash alone, it
+     * starts a login by sending the browser to orcid.org. Called with the answer of orcid.org,
+     * it exchanges the authorization code for an access token and redirects to the final URL.
      *
-     * @param parameters The page parameters, which should include the authorization code and redirect hash.
+     * @param parameters The page parameters, which should include the redirect hash and, for an answer of orcid.org, the authorization code and the state.
      */
     public OrcidLoginPage(PageParameters parameters) {
+        String authCode = parameters.get("code").toString();
+        if (authCode == null && parameters.get("error").isNull()) {
+            throw new RedirectToUrlException(getOrcidAuthorizeUrl(parameters.get("redirect-hash").toString("")));
+        }
+        // The answer is only taken if it carries the "state" of a login started in this
+        // session. Otherwise somebody else's authorization code could be passed in with a link,
+        // logging the visitor in as that somebody; or the answer could be to a login started
+        // elsewhere.
+        if (authCode == null) {
+            logger.error("ORCID login was not completed: {}", parameters.get("error").toString());
+        } else if (!NanodashSession.get().isOrcidLoginState(parameters.get("state").toString())) {
+            logger.error("ORCID login rejected: the state of the answer is not the one of this session");
+        } else {
+            exchangeCode(authCode, parameters);
+        }
+        redirectAfterLogin(parameters);
+    }
+
+    private static void exchangeCode(String authCode, PageParameters parameters) {
         CloseableHttpClient client = HttpClientBuilder.create().build();
         try (client) {
             NanodashPreferences prefs = NanodashPreferences.get();
-            String authCode = parameters.get("code").toString();
             HttpPost post = new HttpPost("https://orcid.org/oauth/token");
             post.setHeader("Accept", "application/json");
             List<NameValuePair> urlParams = new ArrayList<NameValuePair>();
@@ -117,13 +151,16 @@ public class OrcidLoginPage extends WebPage {
         } catch (UnsupportedOperationException | IOException ex) {
             logger.error("Error during ORCID login", ex);
         }
-        String redirectHash = parameters.get("redirect-hash").toString();
+    }
+
+    private static void redirectAfterLogin(PageParameters parameters) {
+        String redirectHash = parameters.get("redirect-hash").toString("");
         String redirectUrl = redirectCache.getIfPresent(redirectHash);
         if (redirectUrl != null) {
             redirectCache.invalidate(redirectHash);
         }
         NanodashSession session = NanodashSession.get();
-        if (session.getLocalIntroCount() == 0 && redirectUrl == null) {
+        if (redirectUrl == null && session.getLocalIntroCount() == 0) {
             // First login (no introduction yet): send the user to their own About page,
             // where the recommended onboarding actions (e.g. "Create Introduction") live.
             // Fall back to the profile page if the ORCID iD couldn't be resolved.

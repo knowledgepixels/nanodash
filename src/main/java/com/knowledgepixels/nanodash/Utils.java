@@ -911,7 +911,11 @@ public class Utils {
             .allowCommonBlockElements().allowCommonInlineFormattingElements()
             .allowUrlProtocols(SANITIZER_URL_PROTOCOLS).allowUrlProtocols("mailto")
             .allowElements("a").allowAttributes("href").onElements("a")
-            .allowElements("img").allowAttributes("src").onElements("img")
+            // An image is fetched by the browser of whoever looks at the page, with their session,
+            // so its address must not be one of this instance: see isExternalImageUrl.
+            .allowElements("img").allowAttributes("src")
+            .matching((elementName, attributeName, value) -> isExternalImageUrl(value) ? value.strip() : null)
+            .onElements("img")
             .allowElements("pre")
             .requireRelNofollowOnLinks()).toFactory();
 
@@ -1482,7 +1486,10 @@ public class Utils {
      * @return an ExternalLink with the URI label
      */
     public static ExternalLink getUriLink(String markupId, String uri) {
-        return new ExternalLink(markupId, (Utils.isLocalURI(uri) ? "" : uri), getUriLabel(uri));
+        // Only a URI in one of the allowed schemes becomes the href, as in UriHrefModel: the
+        // value comes from data and could otherwise be a "javascript:" address.
+        String href = (uri == null || isLocalURI(uri) || !isUriValue(uri)) ? "" : uri;
+        return new ExternalLink(markupId, href, getUriLabel(uri));
     }
 
     /**
@@ -2007,6 +2014,124 @@ public class Utils {
         String rest = value.substring(value.indexOf(':') + 1);
         if (rest.startsWith("//")) rest = rest.substring(2);
         return !rest.isEmpty();
+    }
+
+    // The start of an http(s) URL with its authority, the part between "//" and the path. A
+    // backslash ends the authority too, as browsers read it as a slash.
+    private static final Pattern HTTP_URL_START = Pattern.compile("^https?://([^/?#\\\\]*)", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Gives the host of an http(s) URL, for deciding where a browser would send a request for
+     * it. So this is strict: a URL that browsers accept only by repairing it (white space in
+     * it, slashes missing after the scheme, an escaped host) has no host here.
+     *
+     * @param url the URL
+     * @return the host in lower-case ASCII, without user and port, or null if the value is not
+     *         an http(s) URL written out in full
+     */
+    static String getHttpHost(String url) {
+        if (url == null) return null;
+        url = url.strip();
+        for (int i = 0; i < url.length(); i++) {
+            char c = url.charAt(i);
+            if (c <= 0x20 || c == 0x7f) return null;
+        }
+        Matcher m = HTTP_URL_START.matcher(url);
+        if (!m.find()) return null;
+        String host = m.group(1);
+        host = host.substring(host.lastIndexOf('@') + 1);
+        if (host.startsWith("[")) {
+            if (!host.contains("]")) return null;
+            host = host.substring(0, host.indexOf(']') + 1);
+        } else if (host.contains(":")) {
+            host = host.substring(0, host.indexOf(':'));
+        }
+        if (host.isEmpty() || host.contains("%")) return null;
+        if (!host.startsWith("[")) {
+            try {
+                // Also maps the other forms of a name that browsers take for the same host.
+                host = java.net.IDN.toASCII(host, java.net.IDN.ALLOW_UNASSIGNED);
+            } catch (IllegalArgumentException ex) {
+                return null;
+            }
+        }
+        host = host.toLowerCase(Locale.ROOT).replaceFirst("\\.+$", "");
+        return host.isEmpty() ? null : host;
+    }
+
+    /**
+     * Checks whether a value is an http(s) URL written out in full, with a host. For values
+     * from data that are turned into links to another website.
+     *
+     * @param url the value to check
+     * @return true if the value is an http(s) URL
+     */
+    public static boolean isHttpUrl(String url) {
+        return getHttpHost(url) != null;
+    }
+
+    /**
+     * Checks whether a URL from data can be the source of an image shown here: an http(s)
+     * URL of another host. The browser of whoever looks at the page requests an image without
+     * being asked, and a request to this instance carries the session of that user. An image
+     * address pointing at this instance (any relative one does) could therefore make every
+     * logged-in visitor of a page send a request of the author's choosing.
+     *
+     * @param url the URL of the image
+     * @return true if the image is on another host
+     */
+    public static boolean isExternalImageUrl(String url) {
+        String host = getHttpHost(url);
+        return host != null && !isOwnHost(host);
+    }
+
+    // The hosts a browser sends the session cookie of this instance to: the one it is configured
+    // to be reached at, and the one the current request was sent to, which is another one where
+    // the instance is reached under a second name.
+    private static boolean isOwnHost(String host) {
+        if (host.equals(getHttpHost(NanodashPreferences.get().getWebsiteUrl()))) return true;
+        RequestCycle cycle = RequestCycle.get();
+        if (cycle != null && cycle.getRequest().getContainerRequest() instanceof jakarta.servlet.http.HttpServletRequest request) {
+            String serverName = request.getServerName();
+            return serverName != null && host.equals(serverName.toLowerCase(Locale.ROOT));
+        }
+        return false;
+    }
+
+    /**
+     * Checks whether a URL given with a request may be redirected to: a path on this instance,
+     * or a URL under the website URL of this instance. Anything else would let a link to this
+     * site send its visitor on to any other site.
+     *
+     * @param url the URL to redirect to
+     * @return true if the URL is on this instance
+     */
+    public static boolean isLocalRedirectUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        for (int i = 0; i < url.length(); i++) {
+            char c = url.charAt(i);
+            // Browsers read a backslash as a slash, and drop tabs and line breaks.
+            if (c <= 0x20 || c == 0x7f || c == '\\') return false;
+        }
+        if (url.startsWith("/")) return !url.startsWith("//");
+        String base = NanodashPreferences.get().getWebsiteUrl();
+        if (base == null || base.isBlank()) return false;
+        base = base.strip().replaceFirst("/+$", "");
+        return url.equals(base) || url.startsWith(base + "/") || url.startsWith(base + "?") || url.startsWith(base + "#");
+    }
+
+    private static final com.google.gson.Gson jsStringWriter = new com.google.gson.Gson();
+
+    /**
+     * Writes a value as a JavaScript string literal, quotation marks included, for building a
+     * script that a value from data goes into. Everything that could end the literal, or the
+     * script element around it, is escaped.
+     *
+     * @param value the value
+     * @return the string literal
+     */
+    public static String toJsString(String value) {
+        return jsStringWriter.toJson(value == null ? "" : value);
     }
 
     /**

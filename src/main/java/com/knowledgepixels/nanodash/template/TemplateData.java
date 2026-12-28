@@ -260,7 +260,10 @@ public class TemplateData implements Serializable {
 
     /**
      * Registers a template from a Nanopub object directly, without fetching it from the registry.
-     * This is useful for previewing templates that have not yet been published.
+     * The template is then served to everybody under the URI the nanopublication claims, and
+     * nothing here checks that claim. So this is not for a nanopublication that came in with a
+     * request: such a template is read with {@link #readTemplate(Nanopub)} and kept by the
+     * page that shows it. Only the tests register templates this way.
      *
      * @param np the Nanopub containing the template definition
      * @return the Template object, or null if the nanopub is not a valid template
@@ -269,13 +272,26 @@ public class TemplateData implements Serializable {
         String id = np.getUri().stringValue();
         Template template = templateMap.get(id);
         if (template != null) return template;
+        Template t = readTemplate(np);
+        if (t == null) return null;
+        templateMap.put(id, t);
+        templateMap.put(t.getId(), t);
+        return t;
+    }
+
+    /**
+     * Reads a template from a Nanopub object directly, without fetching it from the registry
+     * and without registering it: the template is known to the caller only. This is for
+     * previewing templates that have not been published.
+     *
+     * @param np the Nanopub containing the template definition
+     * @return the Template object, or null if the nanopub is not a valid template
+     */
+    public static Template readTemplate(Nanopub np) {
         try {
-            Template t = new Template(np, RESOLVER);
-            templateMap.put(id, t);
-            templateMap.put(t.getId(), t);
-            return t;
+            return new Template(np, RESOLVER);
         } catch (Exception ex) {
-            logger.error("Exception registering template from nanopub: {}", ex.getMessage());
+            logger.error("Exception reading template from nanopub: {}", ex.getMessage());
             return null;
         }
     }

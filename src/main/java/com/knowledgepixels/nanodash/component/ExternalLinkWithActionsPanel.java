@@ -1,5 +1,6 @@
 package com.knowledgepixels.nanodash.component;
 
+import com.knowledgepixels.nanodash.Utils;
 import com.knowledgepixels.nanodash.component.menu.BaseDisplayMenu;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.ajax.markup.html.AjaxLink;
@@ -56,7 +57,10 @@ public class ExternalLinkWithActionsPanel extends Panel {
             if (url == null || url.length() <= MAX_LABEL_LENGTH) return url;
             return url.substring(0, MAX_LABEL_LENGTH) + "...";
         };
-        ExternalLink externalLink = new ExternalLink("externalLink", urlModel, croppedUrlModel);
+        // The value can come straight from a request parameter, so it is the href only if it
+        // is a URI in one of the allowed schemes, and not, say, a "javascript:" address.
+        IModel<String> hrefModel = () -> Utils.isUriValue(urlModel.getObject()) ? urlModel.getObject() : "";
+        ExternalLink externalLink = new ExternalLink("externalLink", hrefModel, croppedUrlModel);
         add(externalLink);
 
         // The "copy link" action is the single entry of a borderless dropdown menu
@@ -64,10 +68,10 @@ public class ExternalLinkWithActionsPanel extends Panel {
         AjaxLink<Void> copyLinkButton = new AjaxLink<>("copyLinkButton") {
             @Override
             public void onClick(AjaxRequestTarget target) {
-                String url = urlModel.getObject();
-                String escapedUrl = url.replace("'", "\\'");
+                // Written as a string literal with everything escaped that could end it: the
+                // value can come straight from a request parameter.
                 target.appendJavaScript(
-                        "navigator.clipboard.writeText('" + escapedUrl + "')" +
+                        "navigator.clipboard.writeText(" + Utils.toJsString(urlModel.getObject()) + ")" +
                         ".then(function() { showToast('Link copied to clipboard!'); })" +
                         ".catch(function(err) { console.error('Copy failed:', err); });"
                 );

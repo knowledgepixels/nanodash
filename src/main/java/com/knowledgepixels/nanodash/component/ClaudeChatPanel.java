@@ -185,7 +185,7 @@ public class ClaudeChatPanel extends Panel {
 
         });
 
-        Form<Void> form = new Form<>("form");
+        Form<Void> form = new NanodashForm<>("form");
         body.add(form);
         TextArea<String> input = new TextArea<>("input", inputModel);
         input.setOutputMarkupId(true);

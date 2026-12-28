@@ -25,6 +25,24 @@ class ProfilePictureTest {
         assertEquals("https://example.com/logo.png", picture.getSrc());
     }
 
+    /**
+     * A profile picture is requested by the browser of everybody who is shown it, with their
+     * session if the address is one of this instance; so it cannot be the address of something
+     * that acts here. Without a configured website URL, this instance is at localhost:37373.
+     */
+    @Test
+    void aLinkToThisInstanceIsNotAPicture() {
+        NanodashPreferences.setSettingFile(new java.io.File("target/no-such-preferences.yml"));
+        try {
+            assertNull(ProfilePicture.of("http://localhost:37373/publish?1-1.-form-form"));
+            assertNull(ProfilePicture.of("https://localhost/x.png"));
+            assertNull(ProfilePicture.of("/publish?1-1.-form-form"));
+            assertNull(ProfilePicture.of("javascript:alert(1)"));
+        } finally {
+            NanodashPreferences.setSettingFile(null);
+        }
+    }
+
     @Test
     void surroundingWhitespaceIsIgnored() {
         assertEquals("https://example.com/logo.png",

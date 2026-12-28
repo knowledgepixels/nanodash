@@ -2,6 +2,7 @@ package com.knowledgepixels.nanodash.connector;
 
 import com.knowledgepixels.nanodash.NanodashPageRef;
 import com.knowledgepixels.nanodash.component.TitleBar;
+import com.knowledgepixels.nanodash.component.NanodashForm;
 import org.apache.wicket.RestartResponseException;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
@@ -50,7 +51,7 @@ public class GenSelectPage extends ConnectorPage {
         add(new Image("logo", new PackageResourceReference(getConfig().getClass(), getConfig().getLogoFileName())));
 
 
-        form = new Form<Void>("form") {
+        form = new NanodashForm<Void>("form") {
 
             protected void onSubmit() {
                 ConnectorOption option = ConnectorOption.valueOf(radioGroup.getModelObject());

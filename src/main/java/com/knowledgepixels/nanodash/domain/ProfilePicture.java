@@ -65,6 +65,9 @@ public class ProfilePicture implements Serializable {
         } catch (IllegalArgumentException ex) {
             return null;
         }
+        // Whoever declares the picture chooses its address, and every visitor's browser
+        // requests it: only an image on another host will do, see Utils.isExternalImageUrl.
+        if (!Utils.isExternalImageUrl(trimmed)) return null;
         return new ProfilePicture(trimmed, false);
     }
 

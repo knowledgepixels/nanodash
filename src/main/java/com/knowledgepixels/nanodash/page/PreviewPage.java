@@ -19,6 +19,7 @@ import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.validation.IValidatable;
 import org.apache.wicket.validation.IValidator;
 import org.apache.wicket.validation.ValidationError;
+import org.apache.wicket.util.string.Strings;
 import org.nanopub.Nanopub;
 import org.nanopub.NanopubUtils;
 import org.nanopub.vocabulary.NTEMPLATE;
@@ -38,6 +39,7 @@ import com.knowledgepixels.nanodash.component.TemplateFormPreview;
 import org.nanopub.templates.Template;
 import com.knowledgepixels.nanodash.component.TitleBar;
 import com.knowledgepixels.nanodash.domain.AbstractResourceWithProfile;
+import com.knowledgepixels.nanodash.component.NanodashForm;
 
 public class PreviewPage extends NanodashPage {
 
@@ -76,7 +78,7 @@ public class PreviewPage extends NanodashPage {
         feedbackPanel.setOutputMarkupId(true);
         add(feedbackPanel);
 
-        Form<Void> form = new Form<Void>("form") {
+        Form<Void> form = new NanodashForm<Void>("form") {
             @Override
             protected void onSubmit() {
                 publishPreviewed(signedNp, pageParams, confirmPageClass, feedbackPanel,
@@ -140,7 +142,7 @@ public class PreviewPage extends NanodashPage {
             } catch (Exception ex) {
                 logger.error("Failed to generate template form preview: {}", ex.getMessage());
                 String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getName();
-                section.add(new Label("template-form-preview", "<p class=\"negative\">Error generating template form preview: " + message + "</p>").setEscapeModelStrings(false));
+                section.add(new Label("template-form-preview", "<p class=\"negative\">Error generating template form preview: " + Strings.escapeMarkup(message) + "</p>").setEscapeModelStrings(false));
             }
             add(section);
         } else {
@@ -181,7 +183,9 @@ public class PreviewPage extends NanodashPage {
                 WicketApplication.get().notifyNanopubPublished(signedNp, toRefresh, 5 * 1000);
             }
 
-            if (!pageParams.get("postpub-redirect-url").isNull()) {
+            // The redirect target comes with the request, so it is followed only if it stays
+            // on this instance; otherwise the normal forward below applies.
+            if (Utils.isLocalRedirectUrl(pageParams.get("postpub-redirect-url").toString())) {
                 String forwardUrl = pageParams.get("postpub-redirect-url").toString();
                 if (forwardUrl.contains("?")) {
                     throw new RedirectToUrlException(forwardUrl);

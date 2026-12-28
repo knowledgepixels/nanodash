@@ -247,6 +247,7 @@ public class NanopubItem extends Panel {
                 assertionTemplate = td.getTemplate("http://purl.org/np/RAFu2BNmgHrjOTJ8SKRnKaRp-VP8AOOb7xX88ob0DZRsU");
             }
             TemplateContext context = new TemplateContext(ContextType.ASSERTION, assertionTemplate.getId(), "assertion-statement", n.getNanopub());
+            context.setLookupApiChecksEnabled(!n.isUnverified());
             List<Statement> unusedAssertion = viewFill.fillAssertion(context);
 
             assertion.add(createStatementView("assertion-statements", getShownStatementItems(context)));
@@ -269,6 +270,7 @@ public class NanopubItem extends Panel {
             if (provenanceTemplate == null)
                 provenanceTemplate = td.getTemplate("http://purl.org/np/RA3Jxq5JJjluUNEpiMtxbiIHa7Yt-w8f9FiyexEstD5R4");
             TemplateContext prContext = new TemplateContext(ContextType.PROVENANCE, provenanceTemplate.getId(), "provenance-statement", n.getNanopub());
+            prContext.setLookupApiChecksEnabled(!n.isUnverified());
             List<Statement> unusedProvenance = viewFill.fillProvenance(prContext);
             provenance.add(createStatementView("provenance-statements", getShownStatementItems(prContext)));
             provenance.add(new DataView<Statement>("unused-provenance-statements", new ListDataProvider<Statement>(unusedProvenance)) {
@@ -317,6 +319,7 @@ public class NanopubItem extends Panel {
             List<TemplateContext> genericContexts = new ArrayList<>();
             for (String s : pubinfoTemplateIds) {
                 TemplateContext piContext = new TemplateContext(ContextType.PUBINFO, s, "pubinfo-statement", n.getNanopub());
+                piContext.setLookupApiChecksEnabled(!n.isUnverified());
                 // A nanopublication can name a pubinfo template this instance cannot load: one
                 // that was never published to the registry we read, or one that is no template
                 // at all. The assertion and provenance sections above fall back to their generic

@@ -10,6 +10,7 @@ import org.nanopub.extra.security.MalformedCryptoElementException;
 import org.nanopub.extra.security.NanopubSignatureElement;
 import org.nanopub.extra.security.SignatureUtils;
 import org.nanopub.extra.server.NanopubServerUtils;
+import org.nanopub.trusty.TrustyNanopubUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,7 +52,8 @@ public class NanopubElement implements Serializable {
 
     /**
      * Retrieves a NanopubElement instance for the given Nanopub object.
-     * If the instance is not already cached, it creates a new one and caches it.
+     * If the instance is not already cached, it creates a new one, and caches it if the
+     * content of the nanopublication is what its URI stands for.
      *
      * @param nanopub The Nanopub object.
      * @return The NanopubElement instance.
@@ -64,12 +66,37 @@ public class NanopubElement implements Serializable {
         NanopubElement cached = nanopubCache.getIfPresent(uri);
         if (cached == null) {
             cached = new NanopubElement(nanopub);
-            nanopubCache.put(uri, cached);
+            // The cache is shared by all users and keyed by URI, so only content with a
+            // trusty URI that matches it goes in: anything else could claim the URI of
+            // another nanopublication and be shown in its place.
+            if (TrustyNanopubUtils.isValidTrustyNanopub(nanopub)) {
+                nanopubCache.put(uri, cached);
+            }
         }
         return cached;
     }
 
+    /**
+     * Creates a NanopubElement for a nanopublication that came in with a request (see the
+     * {@code _nanopub_trig} parameter of {@link com.knowledgepixels.nanodash.page.ViewPage})
+     * rather than from the nanopublication network. Nothing vouches for its content or for the
+     * URI it claims, so the element is for the page that shows it only: it is neither looked
+     * up in the shared cache nor added to it.
+     *
+     * @param nanopub The Nanopub object.
+     * @return A new NanopubElement instance that is not cached.
+     */
+    public static NanopubElement forUnverified(Nanopub nanopub) {
+        if (nanopub == null) {
+            throw new IllegalArgumentException("Nanopub cannot be null");
+        }
+        NanopubElement element = new NanopubElement(nanopub);
+        element.unverified = true;
+        return element;
+    }
+
     private Nanopub nanopub;
+    private boolean unverified = false;
     private String uriString; // Keeping URI separately, as nanopub might be null when it cannot be fetched
     private String label;
     private Calendar creationTime;
@@ -102,6 +129,15 @@ public class NanopubElement implements Serializable {
     private NanopubElement(Nanopub nanopub) {
         this.uriString = nanopub.getUri().stringValue();
         this.nanopub = nanopub;
+    }
+
+    /**
+     * Tells whether this element was made with {@link #forUnverified(Nanopub)}.
+     *
+     * @return true if the nanopublication came in with a request
+     */
+    public boolean isUnverified() {
+        return unverified;
     }
 
     /**

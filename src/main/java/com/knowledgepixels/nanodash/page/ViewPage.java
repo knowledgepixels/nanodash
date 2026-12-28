@@ -13,6 +13,7 @@ import com.knowledgepixels.nanodash.component.TitleBar;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
+import org.apache.wicket.util.string.Strings;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.nanopub.MalformedNanopubException;
 import org.nanopub.Nanopub;
@@ -79,7 +80,10 @@ public class ViewPage extends NanodashPage {
         boolean showPubinfo = !"off".equals(parameters.get("show-pubinfo").toOptionalString());
         String templateId = parameters.get("template").toString(null);
         page.add(new Label("heading", isPreview ? "Preview Nanopublication" : "Nanopublication"));
-        page.add(new NanopubItem("nanopub", NanopubElement.get(np), templateId).setProvenanceHidden(!showProv).setPubinfoHidden(!showPubinfo).setHeaderHidden(!showHeader).setFooterHidden(!showFooter));
+        // A nanopublication that came in with the request is shown from objects made for this
+        // page: nothing vouches for its content, so it goes into none of the shared caches.
+        NanopubElement element = isPreview ? NanopubElement.forUnverified(np) : NanopubElement.get(np);
+        page.add(new NanopubItem("nanopub", element, templateId).setProvenanceHidden(!showProv).setPubinfoHidden(!showPubinfo).setHeaderHidden(!showHeader).setFooterHidden(!showFooter));
 
         // Only a nanopublication that carries a template body can be shown as a form. One
         // that merely types a resource as a template — the registration of a template's version-independent IRI, say —
@@ -87,11 +91,11 @@ public class ViewPage extends NanodashPage {
         if (Utils.isNanopubOfClass(np, NTEMPLATE.ASSERTION_TEMPLATE) && Template.hasFullTemplateDefinition(np)) {
             WebMarkupContainer section = new WebMarkupContainer("template-form-preview-section");
             try {
-                section.add(new TemplateFormPreview("template-form-preview", np));
+                section.add(new TemplateFormPreview("template-form-preview", np, !isPreview));
             } catch (Exception ex) {
                 logger.error("Failed to generate template form preview: {}", ex.getMessage());
                 String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getName();
-                section.add(new Label("template-form-preview", "<p class=\"negative\">Error generating template form preview: " + message + "</p>").setEscapeModelStrings(false));
+                section.add(new Label("template-form-preview", "<p class=\"negative\">Error generating template form preview: " + Strings.escapeMarkup(message) + "</p>").setEscapeModelStrings(false));
             }
             page.add(section);
         } else {
