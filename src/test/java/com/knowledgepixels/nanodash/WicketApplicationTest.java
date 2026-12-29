@@ -18,8 +18,10 @@ class WicketApplicationTest {
     }
 
     @Test
-    void initDisablesCspBlocking() {
-        assertFalse(tester.getApplication().getCspSettings().isEnabled());
+    void initEnablesTheContentSecurityPolicy() {
+        assertTrue(tester.getApplication().getCspSettings().isEnabled());
+        assertTrue(tester.getApplication().getCspSettings().blocking().isSet());
+        assertFalse(tester.getApplication().getCspSettings().reporting().isSet());
     }
 
     @Test

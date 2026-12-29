@@ -1178,7 +1178,7 @@ public class PublishForm extends Panel {
                 protected void onComponentTag(ComponentTag tag) {
                     super.onComponentTag(tag);
                     // Wicket submits the form here, so startPublishing must not.
-                    tag.remove("onclick");
+                    tag.remove("data-on-click");
                 }
 
                 @Override

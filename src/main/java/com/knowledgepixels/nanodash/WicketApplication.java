@@ -27,6 +27,9 @@ import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.wicket.RuntimeConfigurationType;
 import org.apache.wicket.Session;
+import org.apache.wicket.csp.CSPDirective;
+import org.apache.wicket.csp.CSPDirectiveSrcValue;
+import org.apache.wicket.csp.CSPHeaderConfiguration;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.Request;
@@ -263,7 +266,7 @@ public class WicketApplication extends WebApplication implements NanopubPublishe
         mountPage(RobotsPage.MOUNT_PATH, RobotsPage.class);
         mountPage(SitemapPage.MOUNT_PATH, SitemapPage.class);
 
-        getCspSettings().blocking().disabled();
+        configureContentSecurityPolicy();
         getStoreSettings().setMaxSizePerSession(Bytes.megabytes(100));
 
         // Write the page straight into the response for a client that cannot be sent to a
@@ -371,6 +374,70 @@ public class WicketApplication extends WebApplication implements NanopubPublishe
             logger.info("Umami analytics configured: {}", umamiScriptUrl);
         } else {
             logger.info("Umami analytics not configured (set NANODASH_UMAMI_SCRIPT_URL and NANODASH_UMAMI_WEBSITE_ID)");
+        }
+    }
+
+    /**
+     * Sets the content security policy that the pages are sent with. Its point is the scripts:
+     * the browser runs only those that carry the number Wicket makes up for each response,
+     * which it puts on the scripts that Nanodash itself adds to a page. A script that got
+     * into a page with a value from a nanopublication does not have it. The pages therefore
+     * carry no script of their own: no script block and no attribute such as onclick.
+     * <p>
+     * The rest is kept wide enough for what the pages show: images, fonts and stylesheets from
+     * anywhere over https (a nanopublication, a profile or a site can name them), and style
+     * attributes, which the templates use. Where a form may lead is not restricted, because
+     * publishing can end at an address outside Nanodash.
+     * <p>
+     * {@code NANODASH_CONTENT_SECURITY_POLICY} switches it to "report", where the browser only
+     * logs what the policy would have refused, or "off".
+     */
+    private void configureContentSecurityPolicy() {
+        NanodashPreferences prefs = NanodashPreferences.get();
+        String mode = prefs.getContentSecurityPolicy();
+        getCspSettings().blocking().disabled();
+        getCspSettings().reporting().disabled();
+        if (mode.equals("off")) {
+            logger.info("Content security policy: off");
+            return;
+        }
+        CSPHeaderConfiguration csp = mode.equals("report") ? getCspSettings().reporting() : getCspSettings().blocking();
+        csp.clear()
+                .add(CSPDirective.DEFAULT_SRC, CSPDirectiveSrcValue.NONE)
+                .add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.NONCE, CSPDirectiveSrcValue.STRICT_DYNAMIC)
+                .add(CSPDirective.STYLE_SRC, CSPDirectiveSrcValue.SELF, CSPDirectiveSrcValue.UNSAFE_INLINE)
+                .add(CSPDirective.STYLE_SRC, "https:")
+                .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF)
+                .add(CSPDirective.IMG_SRC, "data:", "https:")
+                .add(CSPDirective.FONT_SRC, CSPDirectiveSrcValue.SELF)
+                .add(CSPDirective.FONT_SRC, "data:", "https:")
+                .add(CSPDirective.CONNECT_SRC, CSPDirectiveSrcValue.SELF)
+                .add(CSPDirective.MANIFEST_SRC, CSPDirectiveSrcValue.SELF)
+                .add(CSPDirective.BASE_URI, CSPDirectiveSrcValue.SELF)
+                .add(CSPDirective.FRAME_ANCESTORS, CSPDirectiveSrcValue.SELF);
+        // The analytics script reports to the server it comes from.
+        String analyticsOrigin = originOf(prefs.getUmamiScriptUrl());
+        if (analyticsOrigin != null) csp.add(CSPDirective.CONNECT_SRC, analyticsOrigin);
+        logger.info("Content security policy: {}", mode);
+    }
+
+    /**
+     * The scheme, host and port of an http(s) address, which is how a content security policy
+     * names a server.
+     *
+     * @param url an address, or null
+     * @return its origin, or null if it is not an http(s) address
+     */
+    static String originOf(String url) {
+        if (url == null || url.isBlank()) return null;
+        try {
+            java.net.URI uri = new java.net.URI(url.trim());
+            String scheme = uri.getScheme();
+            if (uri.getHost() == null || scheme == null) return null;
+            if (!scheme.equalsIgnoreCase("https") && !scheme.equalsIgnoreCase("http")) return null;
+            return scheme.toLowerCase() + "://" + uri.getHost().toLowerCase() + (uri.getPort() < 0 ? "" : ":" + uri.getPort());
+        } catch (java.net.URISyntaxException ex) {
+            return null;
         }
     }
 

@@ -1191,3 +1191,57 @@ function toggleMode() {
     });
   });
 }
+
+/* Clears the browser's own tooltips of the selection fields, which would cover Nanodash's. */
+function disableTooltips() {
+  $('.select2-selection__rendered').prop('title', '');
+}
+
+/* What an element does when it is clicked or when the pointer enters it, by the name in its
+   data-on-click or data-on-enter attribute. The pages carry no script of their own (no
+   onclick="..." and no <script> block), so that the content security policy can refuse
+   every script that does not come with Nanodash. */
+var elementActions = {
+  expandOverflow: expandOverflow,
+  collapseOverflow: collapseOverflow,
+  expandAssertion: expandAssertion,
+  collapseAssertion: collapseAssertion,
+  expandPubinfo: expandPubinfo,
+  collapsePubinfo: collapsePubinfo,
+  showMore: showMore,
+  toggleMode: function () { toggleMode(); },
+  disableTooltips: function () { disableTooltips(); },
+  /* Both submit the form themselves, so that the button can be disabled before. */
+  startPublishing: function (button, event) {
+    event.preventDefault();
+    startPublishing(button);
+  },
+  submitOnce: function (button, event) {
+    event.preventDefault();
+    button.value = "Publishing\u2026";
+    button.disabled = true;
+    button.form.submit();
+  },
+  /* Copies the text of the element named in data-copy-from. */
+  copyLink: function (button) {
+    var source = document.getElementById(button.getAttribute("data-copy-from"));
+    if (!source) return;
+    navigator.clipboard.writeText(source.textContent);
+    button.textContent = "Copied";
+    setTimeout(function () { button.textContent = "Copy Link"; }, 1000);
+  }
+};
+
+function runElementAction(element, attribute, event) {
+  var name = element.getAttribute(attribute);
+  if (Object.prototype.hasOwnProperty.call(elementActions, name)) elementActions[name](element, event);
+}
+
+document.addEventListener("click", function (event) {
+  var element = event.target.closest ? event.target.closest("[data-on-click]") : null;
+  if (element) runElementAction(element, "data-on-click", event);
+});
+
+$(document).on("mouseenter", "[data-on-enter]", function (event) {
+  runElementAction(this, "data-on-enter", event);
+});

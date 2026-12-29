@@ -63,8 +63,8 @@
 (assertion template description)
 </p>
 </span>
-<div class="expand" onclick="expandOverflow(this);"></div>
-<div class="collapse" onclick="collapseOverflow(this);"></div>
+<div class="expand" data-on-click="expandOverflow"></div>
+<div class="collapse" data-on-click="collapseOverflow"></div>
 </div>
 
 <div class="nanopub">
@@ -125,7 +125,7 @@
 </div>
 
 <p class="center" style="margin-top: 0;">
-<button type="button" id="mode-toggle" class="mode-toggle-button" onclick="toggleMode()">
+<button type="button" id="mode-toggle" class="mode-toggle-button" data-on-click="toggleMode">
 <span class="mode-toggle-arrow mode-toggle-arrow-left"></span>
 <span class="mode-toggle-text">show more</span>
 <span class="mode-toggle-arrow mode-toggle-arrow-right"></span>
@@ -144,7 +144,7 @@
 </p>
 
 <p wicket:id="button-section" class="center">
-<button wicket:id="publish-button" type="submit" class="button" onclick="return startPublishing(this);">Publish</button>
+<button wicket:id="publish-button" type="submit" class="button" data-on-click="startPublishing">Publish</button>
 <button wicket:id="preview-button" type="submit" class="button light">Preview</button>
 </p>
 

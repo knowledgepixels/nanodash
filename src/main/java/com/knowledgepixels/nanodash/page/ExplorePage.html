@@ -6,12 +6,6 @@
   </wicket:remove>
   <wicket:head>
     <title wicket:id="pagetitle">... (explore) | nanodash</title>
-    <script>
-      if (window.location.hash) {
-        // Redirect to page that encodes the hash into the URL, which is otherwise only available on the client:
-        window.location.replace(location.href.replace(location.hash, "") + encodeURIComponent(window.location.hash));
-      }
-    </script>
   </wicket:head>
 </head>
 <body>
