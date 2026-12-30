@@ -1,3 +1,17 @@
+## [5.29.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.28.1...nanodash-5.29.0) (2026-12-30)
+
+### Features
+
+* **views:** download network views and SVG views as SVG ([a1ff45f](https://github.com/knowledgepixels/nanodash/commit/a1ff45f24ba15b740959837698d59a3dc7d9e2b3)), closes [#1000](https://github.com/knowledgepixels/nanodash/issues/1000)
+
+### Bug Fixes
+
+* send the pages with a content security policy ([d7f968a](https://github.com/knowledgepixels/nanodash/commit/d7f968ae4bf7f9e71985363b77e9169735d2f4ea))
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([83639b8](https://github.com/knowledgepixels/nanodash/commit/83639b89f0f82d66b37e50422ff63b7819eed5c8))
+
 ## [5.28.1](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.28.0...nanodash-5.28.1) (2026-12-28)
 
 ### Bug Fixes
