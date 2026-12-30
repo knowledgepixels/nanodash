@@ -5,6 +5,7 @@ import org.apache.wicket.util.tester.WicketTester;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -21,6 +22,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -477,6 +479,92 @@ class ApiCacheTest {
 
             threadPool.verify(() -> NanodashThreadPool.submit(any(Runnable.class)), times(1));
             assertTrue(ApiCache.isRunning(mockQueryRef));
+        }
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS)
+    @DisplayName("retrieveResponseWithin should give up at its limit when no response arrives")
+    void retrieveResponseWithin_givesUpAtItsLimit() {
+        // The submitted task is not run, so the refresh stays in flight and nothing arrives.
+        try (MockedStatic<NanodashThreadPool> threadPool = mockStatic(NanodashThreadPool.class)) {
+            long start = System.currentTimeMillis();
+            assertNull(ApiCache.retrieveResponseWithin(mockQueryRef, 500L));
+            long waited = System.currentTimeMillis() - start;
+
+            assertTrue(waited >= 500L, "it should wait for the response as long as it was given, but waited " + waited + "ms");
+            threadPool.verify(() -> NanodashThreadPool.submit(any(Runnable.class)), times(1));
+        }
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS)
+    @DisplayName("retrieveResponseWithin should return the response once it has arrived")
+    void retrieveResponseWithin_returnsResponseOnceArrived() {
+        ApiResponse expected = mock(ApiResponse.class);
+        try (MockedStatic<QueryApiAccess> queryApiAccess = mockStatic(QueryApiAccess.class);
+             MockedStatic<NanodashThreadPool> threadPool = mockStatic(NanodashThreadPool.class)) {
+            queryApiAccess.when(() -> QueryApiAccess.get(mockQueryRef)).thenReturn(expected);
+            runSubmittedTasksInline(threadPool);
+
+            assertSame(expected, ApiCache.retrieveResponseWithin(mockQueryRef, 60_000L));
+        }
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS)
+    @DisplayName("retrieveResponseWithin should not wait for a query that is being backed off")
+    void retrieveResponseWithin_doesNotWaitWhileBackingOff() throws Exception {
+        putFailure(3, System.currentTimeMillis() + 600_000);
+
+        try (MockedStatic<NanodashThreadPool> threadPool = mockStatic(NanodashThreadPool.class)) {
+            // Nothing is fetched before the next attempt, so there is nothing to wait for.
+            assertNull(ApiCache.retrieveResponseWithin(mockQueryRef, 600_000L));
+
+            threadPool.verify(() -> NanodashThreadPool.submit(any(Runnable.class)), never());
+        }
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS)
+    @DisplayName("retrieveResponseWithin should stop waiting when the query fails meanwhile")
+    void retrieveResponseWithin_stopsWaitingWhenQueryFails() throws Exception {
+        try (MockedStatic<QueryApiAccess> queryApiAccess = mockStatic(QueryApiAccess.class);
+             MockedStatic<NanodashThreadPool> threadPool = mockStatic(NanodashThreadPool.class)) {
+            queryApiAccess.when(() -> QueryApiAccess.get(mockQueryRef)).thenThrow(new FailedApiCallException(new Exception("API call failed")));
+            runSubmittedTasksInline(threadPool);
+
+            assertNull(ApiCache.retrieveResponseWithin(mockQueryRef, 600_000L));
+
+            assertEquals(1, failureCount(), "the query should have been tried once and not again");
+        }
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS)
+    @DisplayName("retrieveResponseWithin should not wait on behalf of a crawler, for which nothing is fetched")
+    void retrieveResponseWithin_doesNotWaitForCrawler() {
+        try (MockedStatic<CrawlerRequest> crawlerRequest = mockStatic(CrawlerRequest.class);
+             MockedStatic<NanodashThreadPool> threadPool = mockStatic(NanodashThreadPool.class)) {
+            crawlerRequest.when(CrawlerRequest::isCrawler).thenReturn(true);
+
+            assertNull(ApiCache.retrieveResponseWithin(mockQueryRef, 600_000L));
+
+            threadPool.verify(() -> NanodashThreadPool.submit(any(Runnable.class)), never());
+        }
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS)
+    @DisplayName("retrieveResponseWithin should fall back to an outdated response when no current one is to be had")
+    void retrieveResponseWithin_fallsBackToOutdatedResponse() throws Exception {
+        ApiResponse outdated = mock(ApiResponse.class);
+        putCachedResponse(outdated, 48 * 60 * 60 * 1000L);
+        putFailure(3, System.currentTimeMillis() + 600_000);
+
+        try (MockedStatic<NanodashThreadPool> threadPool = mockStatic(NanodashThreadPool.class)) {
+            assertNull(ApiCache.retrieveResponseAsync(mockQueryRef), "the response is too old to count as current");
+            assertSame(outdated, ApiCache.retrieveResponseWithin(mockQueryRef, 600_000L));
         }
     }
 
