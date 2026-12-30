@@ -44,6 +44,11 @@ public class GenOverviewPage extends ConnectorPage {
      */
     public static final String MOUNT_PATH = "/connector";
 
+    // How long the page waits for the query of one of its lists. The queries normally answer
+    // well within a second; a list whose query takes longer than this, or fails, is shown
+    // with a note in its place instead of keeping the request waiting.
+    private static final long MAX_SECTION_WAIT_MS = 10 * 1000;
+
     private ConnectorConfig config;
 
     /**
@@ -86,21 +91,13 @@ public class GenOverviewPage extends ConnectorPage {
 
             if (NanodashSession.get().getUserIri() != null) {
                 QueryRef queryRef = new QueryRef(getConfig().getCandidateNanopubsApiCall(), "creator", NanodashSession.get().getUserIri().stringValue());
-                ApiResponse resp = ApiCache.retrieveResponseAsync(queryRef);
-                while (resp == null) {
-                    // we only get here in case of second-generation API calls
-                    // TODO Do this in an AJAX way:
-                    try {
-                        Thread.sleep(200);
-                    } catch (InterruptedException ex) {
-                        logger.error("Thread interrupted", ex);
-                    }
-                    resp = ApiCache.retrieveResponseAsync(queryRef);
-                }
+                // TODO Load this in an AJAX way:
+                ApiResponse resp = ApiCache.retrieveResponseWithin(queryRef, MAX_SECTION_WAIT_MS);
+                c.add(unavailableNote("owncandidates-unavailable", resp));
 
                 final List<ApiResponseEntry> listData = new ArrayList<ApiResponseEntry>();
                 final ArrayList<ApiResponseEntry> fullList = new ArrayList<>();
-                for (ApiResponseEntry a : resp.getData()) {
+                for (ApiResponseEntry a : entriesOf(resp)) {
                     if (listData.size() < 10) listData.add(a);
                     // TODO This will become inefficient at some point:
                     fullList.add(a);
@@ -142,6 +139,7 @@ public class GenOverviewPage extends ConnectorPage {
                 add(new BookmarkablePageLink<Void>("create-new", GenSelectPage.class, params));
             } else {
                 c.add(new Label("allowncandidates", "").setVisible(false));
+                c.add(new Label("owncandidates-unavailable", "").setVisible(false));
                 c.add(new Label("own", "").setVisible(false));
                 if (NanodashPreferences.get().isOrcidLoginMode()) {
                     String loginUrl = OrcidLoginPage.getOrcidLoginUrl(getMountPath(), getPageParameters());
@@ -160,20 +158,13 @@ public class GenOverviewPage extends ConnectorPage {
             add(c);
 
             QueryRef queryRef = new QueryRef(getConfig().getCandidateNanopubsApiCall());
-            ApiResponse resp = ApiCache.retrieveResponseAsync(queryRef);
-            while (resp == null) {
-                // TODO Do this in an AJAX way:
-                try {
-                    Thread.sleep(200);
-                } catch (InterruptedException ex) {
-                    logger.error("Thread interrupted", ex);
-                }
-                resp = ApiCache.retrieveResponseAsync(queryRef);
-            }
+            // TODO Load this in an AJAX way:
+            ApiResponse resp = ApiCache.retrieveResponseWithin(queryRef, MAX_SECTION_WAIT_MS);
+            c.add(unavailableNote("candidates-unavailable", resp));
 
             final List<ApiResponseEntry> listData = new ArrayList<ApiResponseEntry>();
             final ArrayList<ApiResponseEntry> fullList = new ArrayList<>();
-            for (ApiResponseEntry a : resp.getData()) {
+            for (ApiResponseEntry a : entriesOf(resp)) {
                 if (listData.size() < 10) listData.add(a);
                 // TODO This will become inefficient at some point:
                 fullList.add(a);
@@ -223,20 +214,13 @@ public class GenOverviewPage extends ConnectorPage {
                 add(c);
 
                 QueryRef queryRef = new QueryRef(getConfig().getAcceptedNanopubsApiCall());
-                ApiResponse resp = ApiCache.retrieveResponseAsync(queryRef);
-                while (resp == null) {
-                    // TODO Do this in an AJAX way:
-                    try {
-                        Thread.sleep(200);
-                    } catch (InterruptedException ex) {
-                        logger.error("Thread interrupted", ex);
-                    }
-                    resp = ApiCache.retrieveResponseAsync(queryRef);
-                }
+                // TODO Load this in an AJAX way:
+                ApiResponse resp = ApiCache.retrieveResponseWithin(queryRef, MAX_SECTION_WAIT_MS);
+                c.add(unavailableNote("accepted-unavailable", resp));
 
                 final List<ApiResponseEntry> listData = new ArrayList<ApiResponseEntry>();
                 final ArrayList<ApiResponseEntry> fullList = new ArrayList<>();
-                for (ApiResponseEntry a : resp.getData()) {
+                for (ApiResponseEntry a : entriesOf(resp)) {
                     if (listData.size() < 10) listData.add(a);
                     // TODO This will become inefficient at some point:
                     fullList.add(a);
@@ -301,20 +285,13 @@ public class GenOverviewPage extends ConnectorPage {
                 add(c);
 
                 QueryRef queryRef = new QueryRef(getConfig().getGeneralReactionsApiCall());
-                ApiResponse resp = ApiCache.retrieveResponseAsync(queryRef);
-                while (resp == null) {
-                    // TODO Do this in an AJAX way:
-                    try {
-                        Thread.sleep(200);
-                    } catch (InterruptedException ex) {
-                        logger.error("Thread interrupted", ex);
-                    }
-                    resp = ApiCache.retrieveResponseAsync(queryRef);
-                }
+                // TODO Load this in an AJAX way:
+                ApiResponse resp = ApiCache.retrieveResponseWithin(queryRef, MAX_SECTION_WAIT_MS);
+                c.add(unavailableNote("reactions-unavailable", resp));
 
                 final List<ApiResponseEntry> listData = new ArrayList<ApiResponseEntry>();
                 final ArrayList<ApiResponseEntry> fullList = new ArrayList<>();
-                for (ApiResponseEntry a : resp.getData()) {
+                for (ApiResponseEntry a : entriesOf(resp)) {
                     if (listData.size() < 10) listData.add(a);
                     // TODO This will become inefficient at some point:
                     fullList.add(a);
@@ -368,6 +345,30 @@ public class GenOverviewPage extends ConnectorPage {
             add(new Label("reactions-component").setVisible(false));
         }
         add(new ExternalLink("support-link", "mailto:contact-project+knowledgepixels-support-desk@incoming.gitlab.com?subject=[" + config.getJournalAbbrev() + "%20general]%20my%20problem/question&body=type%20your%20problem/question%20here"));
+    }
+
+    /**
+     * The entries to list for a query's response, which is none when there is no response.
+     *
+     * @param resp the response, or null if none could be retrieved
+     * @return the entries of the response
+     */
+    static List<ApiResponseEntry> entriesOf(ApiResponse resp) {
+        return resp == null ? List.of() : resp.getData();
+    }
+
+    /**
+     * The note that stands in for a list whose query gave no response, so that such a list
+     * is not mistaken for one with nothing in it.
+     *
+     * @param id   the markup id of the note
+     * @param resp the response, or null if none could be retrieved
+     * @return the note, visible only when there is no response
+     */
+    static Label unavailableNote(String id, ApiResponse resp) {
+        Label note = new Label(id, "This list could not be loaded right now. Please try again later.");
+        note.setVisible(resp == null);
+        return note;
     }
 
     /**

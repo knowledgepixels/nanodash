@@ -778,6 +778,48 @@ public class ApiCache {
         return isCached ? cachedResponses.getIfPresent(cacheId) : null;
     }
 
+    // How often retrieveResponseWithin looks whether the response has arrived.
+    private static final long WITHIN_POLL_INTERVAL_MS = 200;
+
+    /**
+     * Retrieves a query's response for a caller that builds its content in one go and so has
+     * to wait for it, such as a page that is not loaded lazily: it starts a refresh as
+     * {@link #retrieveResponseAsync(QueryRef)} does and waits for the response, but never for
+     * longer than the given time.
+     * <p>
+     * The wait ends early when nothing is going to arrive: for a query that is being backed
+     * off after a failed attempt, and for a crawler, for which nothing is fetched (issue #804).
+     * A caller polling {@link #retrieveResponseAsync(QueryRef)} until it answers would wait
+     * forever in those two cases, and hold its request thread while doing so.
+     * <p>
+     * When the wait ends without a current response, the answer is whatever response there
+     * is for the query, however outdated, since older content beats none on a page that
+     * cannot fill it in later.
+     *
+     * @param queryRef  the query reference
+     * @param maxWaitMs how long to wait for the response at most, in milliseconds
+     * @return the response, or null if there is none to be had within that time
+     */
+    public static ApiResponse retrieveResponseWithin(QueryRef queryRef, long maxWaitMs) {
+        long deadline = System.currentTimeMillis() + maxWaitMs;
+        ApiResponse response = retrieveResponseAsync(queryRef);
+        while (response == null && !CrawlerRequest.isCrawler() && !isBackingOff(queryRef)) {
+            long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0) {
+                logger.warn("No response within {}ms for {}", maxWaitMs, queryRef.getAsUrlString());
+                break;
+            }
+            try {
+                Thread.sleep(Math.min(WITHIN_POLL_INTERVAL_MS, remaining));
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            response = retrieveResponseAsync(queryRef);
+        }
+        return response != null ? response : retrieveStaleResponse(queryRef);
+    }
+
     /**
      * Updates the cached map for a specific query reference.
      *
