@@ -1,3 +1,14 @@
+## [5.29.1](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.29.0...nanodash-5.29.1) (2026-12-30)
+
+### Bug Fixes
+
+* **connector:** limit how long the overview page waits for its queries ([1d475a8](https://github.com/knowledgepixels/nanodash/commit/1d475a8cf6edfb665d2f1a07f7bcbad93d8b7991))
+* **connector:** use the new version of the Data Science reactions query ([f632558](https://github.com/knowledgepixels/nanodash/commit/f632558d292cbbe455e549df7946b8729d643ed0))
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([78bd24e](https://github.com/knowledgepixels/nanodash/commit/78bd24eb750f10e7e675c2f373b4f17656d054c5))
+
 ## [5.29.0](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.28.1...nanodash-5.29.0) (2026-12-30)
 
 ### Features
