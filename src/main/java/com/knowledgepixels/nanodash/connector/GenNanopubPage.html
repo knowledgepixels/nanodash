@@ -39,8 +39,8 @@ This is the description of the type this nanopublication belongs to.
 (template description)
 </p>
 </div>
-<div class="expand" onclick="expandOverflow(this);"></div>
-<div class="collapse" onclick="collapseOverflow(this);"></div>
+<div class="expand" data-on-click="expandOverflow"></div>
+<div class="collapse" data-on-click="collapseOverflow"></div>
 </div>
 
 </div>
@@ -59,18 +59,11 @@ This is the description of the type this nanopublication belongs to.
 
 <p>To include this nanopublication in your submission, use this link:</p>
 
-<script>
-function copy(id) {
-  var element = document.getElementById(id);
-  navigator.clipboard.writeText(element.textContent);
-}
-</script>
-
 <ul>
 <li><a href="." class="breakall" wicket:id="np-link" id="np-link">https://w3id.org/np/RAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</a></li>
 </ul>
 
-<p class="center"><button class="button" onclick="copy('np-link'); this.textContent='Copied'; setTimeout(() => this.textContent='Copy Link', 1000)">Copy Link</button></p>
+<p class="center"><button class="button" data-on-click="copyLink" data-copy-from="np-link">Copy Link</button></p>
 
 <p>Paste it in one of the textfields under "Nanopublication URLs":</p>
 

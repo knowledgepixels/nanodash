@@ -107,6 +107,18 @@ services:
 Or in `~/.nanopub/nanodash-preferences.yml`: `siteSpace`, `siteName`, `siteLogo`, `siteCss`.
 See [docs/site-views.md](docs/site-views.md) for what changes and what does not.
 
+### Content security policy
+
+Pages are sent with a content security policy: the browser runs only the scripts that Nanodash
+itself puts on a page, so a script that got in with a value from a nanopublication does not
+run. Images, fonts and stylesheets can come from any `https` address, and from the instance
+itself.
+
+If a page stops working because of it, the policy can be switched to only report what it would
+have refused (in the browser's console), or off, with `NANODASH_CONTENT_SECURITY_POLICY=report`
+or `=off` (in `~/.nanopub/nanodash-preferences.yml`: `contentSecurityPolicy`). The default is
+`enforce`.
+
 ### Screenshot
 
 This screenshot of Nanodash is showing its publishing feature with auto-complete-powered forms generated from semantic

@@ -15,6 +15,8 @@ import org.nanopub.templates.Template;
 import jakarta.servlet.http.HttpServletRequest;
 import net.trustyuri.TrustyUriUtils;
 import org.apache.wicket.RestartResponseException;
+import org.apache.wicket.markup.head.IHeaderResponse;
+import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.link.BookmarkablePageLink;
@@ -722,6 +724,22 @@ public class ExplorePage extends NanodashPage {
             params.set("txt", "");
         }
         return new BookmarkablePageLink<>(wicketId, DownloadRdfPage.class, params);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A fragment (the part of an address after "#") never reaches the server, so a script
+     * sends the browser on to the address that carries it encoded.
+     */
+    @Override
+    public void renderHead(IHeaderResponse response) {
+        response.render(JavaScriptHeaderItem.forScript(
+                "if (window.location.hash) {"
+                + " window.location.replace(location.href.replace(location.hash, \"\") + encodeURIComponent(window.location.hash));"
+                + " }",
+                "explore-hash-redirect"));
+        super.renderHead(response);
     }
 
 }

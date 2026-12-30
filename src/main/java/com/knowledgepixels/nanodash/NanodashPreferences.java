@@ -118,6 +118,7 @@ public class NanodashPreferences implements Serializable {
     private String siteName;
     private String siteLogo;
     private String siteCss;
+    private String contentSecurityPolicy;
     private Boolean siteExternalLinks;
     private Boolean dataRefresh;
     public static final String DEFAULT_SETTING_PATH = "/.nanopub/nanodash-preferences.yml";
@@ -770,6 +771,32 @@ public class NanodashPreferences implements Serializable {
      */
     public String getSiteCss() {
         return firstNonBlank(System.getenv("NANODASH_SITE_CSS"), siteCss);
+    }
+
+    /**
+     * How the content security policy of the pages is applied, from
+     * {@code NANODASH_CONTENT_SECURITY_POLICY} or the preferences file: "enforce" (the default)
+     * has the browser refuse what the policy does not allow, "report" has it only log that in
+     * its console, and "off" sends no policy.
+     *
+     * @return "enforce", "report" or "off"
+     */
+    public String getContentSecurityPolicy() {
+        String s = firstNonBlank(System.getenv("NANODASH_CONTENT_SECURITY_POLICY"), contentSecurityPolicy);
+        if (s != null && (s.equals("report") || s.equals("off"))) return s;
+        if (s != null && !s.equals("enforce")) {
+            logger.warn("Unknown value for the content security policy setting, using \"enforce\": {}", s);
+        }
+        return "enforce";
+    }
+
+    /**
+     * Set how the content security policy is applied.
+     *
+     * @param contentSecurityPolicy "enforce", "report" or "off"
+     */
+    public void setContentSecurityPolicy(String contentSecurityPolicy) {
+        this.contentSecurityPolicy = contentSecurityPolicy;
     }
 
     /**

@@ -7,8 +7,6 @@ import com.knowledgepixels.nanodash.component.PublishForm;
 import com.knowledgepixels.nanodash.component.TitleBar;
 import com.knowledgepixels.nanodash.template.TemplateData;
 import com.knowledgepixels.nanodash.template.TemplateUnavailableException;
-import org.apache.wicket.markup.head.IHeaderResponse;
-import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.request.flow.RedirectToUrlException;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
@@ -64,20 +62,6 @@ public class PublishPage extends NanodashPage {
                 add(PublishForm.templateUnavailableNotice("form", ex));
             }
         }
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public void renderHead(IHeaderResponse response) {
-        super.renderHead(response);
-        // TODO: There is probably a better place to define this function:
-        response.render(JavaScriptHeaderItem.forScript(
-                "function disableTooltips() { $('.select2-selection__rendered').prop('title', ''); }\n" +
-                //"$(document).ready(function() { $('.select2-static').select2(); });",  // for static select2 textfields
-                "",
-                "custom-functions"));
     }
 
     /**

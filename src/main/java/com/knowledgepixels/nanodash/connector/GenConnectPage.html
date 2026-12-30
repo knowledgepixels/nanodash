@@ -64,18 +64,11 @@
 
 <p>To include this nanopublication in your submission, use this link:</p>
 
-<script>
-function copy(id) {
-  var element = document.getElementById(id);
-  navigator.clipboard.writeText(element.textContent);
-}
-</script>
-
 <ul>
 <li><a href="." class="breakall" wicket:id="np-link" id="np-link">https://w3id.org/np/RAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</a></li>
 </ul>
 
-<p class="center"><button class="button" onclick="copy('np-link'); this.textContent='Copied'; setTimeout(() => this.textContent='Copy Link', 1000)">Copy Link</button></p>
+<p class="center"><button class="button" data-on-click="copyLink" data-copy-from="np-link">Copy Link</button></p>
 
 <p wicket:id="connectinstruction">Paste it in the journal system:</p>
 

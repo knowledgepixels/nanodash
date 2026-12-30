@@ -5,8 +5,6 @@ import com.knowledgepixels.nanodash.NanodashPageRef;
 import com.knowledgepixels.nanodash.component.OutdatedSourceErrorItem;
 import com.knowledgepixels.nanodash.component.PublishForm;
 import com.knowledgepixels.nanodash.component.TitleBar;
-import org.apache.wicket.markup.head.IHeaderResponse;
-import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.image.Image;
 import org.apache.wicket.markup.html.link.BookmarkablePageLink;
@@ -70,23 +68,6 @@ public class GenPublishPage extends ConnectorPage {
         PageParameters pageParams = new PageParameters().set("journal", getConnectorId()).set("id", option.getExampleId()).set("mode", "final");
         add(new BookmarkablePageLink<Void>("show-example", GenNanopubPage.class, pageParams));
         add(new ExternalLink("support-link", "mailto:contact-project+knowledgepixels-support-desk@incoming.gitlab.com?subject=[" + getConfig().getJournalAbbrev() + "%20general]%20my%20problem/question&body=type%20your%20problem/question%20here"));
-    }
-
-    /**
-     * {@inheritDoc}
-     * <p>
-     * Renders the head section of the page, including custom JavaScript
-     * functions.
-     */
-    @Override
-    public void renderHead(IHeaderResponse response) {
-        super.renderHead(response);
-        // TODO: There is probably a better place to define this function:
-        response.render(JavaScriptHeaderItem.forScript(
-                "function disableTooltips() { $('.select2-selection__rendered').prop('title', ''); }\n"
-                + //"$(document).ready(function() { $('.select2-static').select2(); });",  // for static select2 textfields
-                "",
-                "custom-functions"));
     }
 
 }
