@@ -2,6 +2,7 @@ FROM alpine:latest
 
 # Install required packages
 RUN apk add --no-cache \
+    age \
     openssl \
     openssh-client \
     tar \

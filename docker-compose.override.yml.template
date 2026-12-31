@@ -35,7 +35,13 @@ services:
       - ./local-data:/root/.nanopub:ro
       # SSH private key mount. Ensure 'backup_key_rsa' exists or update path.
       - /home/backup_user/.ssh/id_rsa:/root/backup_user/.ssh/id_rsa:ro
+      # The host keys of the target servers (see backup-keys/notes.md). Without this
+      # file the target servers are not verified.
+      - /home/backup_user/.ssh/known_hosts:/root/backup_user/.ssh/known_hosts:ro
     environment:
+      # Either the age public keys of those who may open a backup, separated by spaces,
+      # or a password (see backup-keys/notes.md).
+      - BACKUP_AGE_RECIPIENT
       - BACKUP_ENCRYPTION_PASSWORD
       # Do not surround the target servers with brackets
       - TARGET_SERVERS=server1.com server2.com
