@@ -1,3 +1,14 @@
+## [5.29.2](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.29.1...nanodash-5.29.2) (2027-01-01)
+
+### Bug Fixes
+
+* **backup-keys:** verify the target servers and let their key only add backups ([e54d97f](https://github.com/knowledgepixels/nanodash/commit/e54d97fa6618627de12e2425514e117834110463))
+* **core-deps:** update dependency org.nanopub:nanopub to v1.111.0 ([291f2e2](https://github.com/knowledgepixels/nanodash/commit/291f2e2f0f30e70f6bb13455a41327b2a6b40450))
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([bcfcf88](https://github.com/knowledgepixels/nanodash/commit/bcfcf8853d4656d3dae7a0b66ae6a4a7c4cab88d))
+
 ## [5.29.1](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.29.0...nanodash-5.29.1) (2026-12-30)
 
 ### Bug Fixes
