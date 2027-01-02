@@ -3067,6 +3067,29 @@ span.internal {
 .nanopub-statement span.internal {
   margin-top: 0;
   margin-bottom: 0;
+  /* the margin a value's link has, so that the box starts where the other values do */
+  margin-left: 1px;
+}
+
+/* A link in HTML content is a link within a sentence (issue #1015). What a nanopub sets for
+   its links is made for a value standing by itself in a statement: the colour of the text, a
+   line height of its own, the top of the line, padding around it. On a link in running text
+   that hides it among the words and sets it off their line. The same holds where such content
+   is written, in the rich-text editor of the publish form. */
+span.internal a,
+.nanopub-html-editor trix-editor a {
+  color: #0b73da;
+  line-height: inherit;
+  vertical-align: baseline;
+  padding: 0;
+  margin: 0;
+}
+
+span.internal a:hover,
+span.internal a:active,
+.nanopub-html-editor trix-editor a:hover,
+.nanopub-html-editor trix-editor a:active {
+  color: #6eb2f7;
 }
 
 .refresh-icon {
@@ -3374,13 +3397,21 @@ span.usertext {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  column-gap: 5px;
+  /* The width of the space that separates the values of any other statement, so that this
+     one's values start where theirs do (issue #1015). */
+  column-gap: 0.28em;
 }
 
 .nanopub-statement:has(.valueitem span.internal) > .valueitem.obj > span {
   display: flex;
   align-items: flex-end;
   column-gap: 5px;
+}
+
+/* Where HTML content stands, the link of the value is not shown, and what wraps it is empty.
+   As a flex item it would still take a gap and push the content to the right. */
+.nanopub-statement:has(.valueitem span.internal) > .valueitem.obj > span > .tooltip:not(:has(.value-container > *)) {
+  display: none;
 }
 
 .nanopub-statement:has(.valueitem span.internal) .fullstop,
