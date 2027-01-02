@@ -1,3 +1,14 @@
+## [5.29.3](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.29.2...nanodash-5.29.3) (2027-01-02)
+
+### Bug Fixes
+
+* **core-deps:** update dependency org.nanopub:nanopub to v1.111.1 ([00ec257](https://github.com/knowledgepixels/nanodash/commit/00ec2578518cdeb7190e412e0e8a54f7c0ab85ed))
+* **ui:** show links in HTML content as links, and line the content up ([9fc789e](https://github.com/knowledgepixels/nanodash/commit/9fc789ed45f5ac948fad1ea79072be53d401eb78)), closes [#1015](https://github.com/knowledgepixels/nanodash/issues/1015)
+
+### General maintenance
+
+* setting next snapshot version [skip ci] ([1d1aebc](https://github.com/knowledgepixels/nanodash/commit/1d1aebc2efcc69ec5f123bfa7758da6e9edb2af2))
+
 ## [5.29.2](https://github.com/knowledgepixels/nanodash/compare/nanodash-5.29.1...nanodash-5.29.2) (2027-01-01)
 
 ### Bug Fixes
