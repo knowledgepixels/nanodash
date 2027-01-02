@@ -23,6 +23,7 @@ import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Statement;
 import org.nanopub.SimpleCreatorPattern;
 import org.nanopub.extra.security.MalformedCryptoElementException;
+import org.nanopub.extra.security.NanopubSignatureElement;
 import org.nanopub.extra.security.SignatureUtils;
 import org.nanopub.vocabulary.NPX;
 import org.slf4j.Logger;
@@ -192,7 +193,9 @@ public class NanopubItem extends Panel {
             IRI uIri = User.findSingleIdForPubkeyhash(pubkeyhash);
             if (uIri == null) {
                 try {
-                    Set<IRI> signers = SignatureUtils.getSignatureElement(n.getNanopub()).getSigners();
+                    // A nanopublication without a signature has no signature element.
+                    NanopubSignatureElement se = SignatureUtils.getSignatureElement(n.getNanopub());
+                    Set<IRI> signers = (se == null ? Set.of() : se.getSigners());
                     if (signers.size() == 1) {
                         uIri = signers.iterator().next();
                     } else {
